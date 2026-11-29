@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readSiteConfig, validateSiteUrl, validateWorkerSiteCoherence } from './site-config.mjs';
 
-export const EXPECTED_WORKER_NAME = 'torneo-del-pavo-2-0';
 export const EXPECTED_ASSETS_DIRECTORY = './dist';
 export const EXPECTED_NOT_FOUND_HANDLING = 'single-page-application';
 
@@ -74,6 +74,34 @@ export function stripJsonComments(input) {
 }
 
 export function validateWranglerConfig(rootDir = process.cwd()) {
+  const siteConfigPath = path.join(rootDir, 'site.config.json');
+  if (!fs.existsSync(siteConfigPath)) {
+    throw new Error(
+      '❌ Falta site.config.json en la raíz del repositorio. Debe definir "siteUrl" y "workerName".'
+    );
+  }
+
+  const { siteUrl, workerName } = readSiteConfig(siteConfigPath);
+  if (!workerName) {
+    throw new Error(
+      '❌ Falta "workerName" en site.config.json. Defínelo con el nombre exacto del Worker en Cloudflare.'
+    );
+  }
+
+  const urlCheck = validateSiteUrl(siteUrl || '', { strict: true });
+  if (!urlCheck.valid) {
+    throw new Error(
+      `❌ "siteUrl" en site.config.json ("${siteUrl ?? ''}") es inválida (${urlCheck.reason}).`
+    );
+  }
+
+  const coherence = validateWorkerSiteCoherence({ siteUrl, workerName });
+  if (!coherence.valid) {
+    throw new Error(
+      `❌ Error de coherencia en site.config.json: ${coherence.reason}. El host de "siteUrl" debe empezar con "${workerName}." y terminar en ".workers.dev".`
+    );
+  }
+
   const wranglerPath = path.join(rootDir, 'wrangler.jsonc');
   if (!fs.existsSync(wranglerPath)) {
     throw new Error(
@@ -102,9 +130,9 @@ export function validateWranglerConfig(rootDir = process.cwd()) {
     );
   }
 
-  if (parsed.name !== EXPECTED_WORKER_NAME) {
+  if (parsed.name !== workerName) {
     throw new Error(
-      `❌ El campo "name" en wrangler.jsonc debe ser exactamente "${EXPECTED_WORKER_NAME}" (actual: "${String(parsed.name ?? '')}").`
+      `❌ Error de coherencia: el campo "name" en wrangler.jsonc ("${String(parsed.name ?? '')}") no coincide con "workerName" en site.config.json ("${workerName}").`
     );
   }
 
@@ -140,7 +168,8 @@ const isEntrypoint =
 
 if (isEntrypoint) {
   const config = validateWranglerConfig(process.cwd());
+  const { siteUrl } = readSiteConfig(path.join(process.cwd(), 'site.config.json'));
   console.log(
-    `✅ Configuración Wrangler válida (name=${config.name}, assets.directory=${config.assets.directory}, not_found_handling=${config.assets.not_found_handling})`
+    `✅ Configuración Wrangler y site.config.json coherentes (name=${config.name}, siteUrl=${siteUrl}, assets.directory=${config.assets.directory}, not_found_handling=${config.assets.not_found_handling})`
   );
 }

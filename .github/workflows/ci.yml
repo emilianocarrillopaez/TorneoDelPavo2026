@@ -66,7 +66,7 @@ jobs:
             echo "La compilación debió fallar con marcador PEGA_AQUI."
             exit 1
           fi
-          if STRICT_SITE_URL=1 VITE_SITE_URL="https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/" node scripts/generate-seo-files.mjs >/dev/null 2>&1; then
+          if STRICT_SITE_URL=1 VITE_SITE_URL="https://torneodelpavo2026.clubdongonzalo.workers.dev/" node scripts/generate-seo-files.mjs >/dev/null 2>&1; then
             echo "La compilación debió fallar con barra final (/)."
             exit 1
           fi
@@ -87,8 +87,12 @@ jobs:
           test -f dist/robots.txt
           test -f dist/sitemap.xml
           test -f dist/img/cartel-2026.webp
+          test -f dist/img/og-convocatoria-v3.jpg
+          test ! -e dist/img/og-convocatoria-v2.jpg
+          test ! -e dist/img/cartel-2026-og.jpg
           test ! -e dist/404.html
           test ! -d dist/assets/aistudio
+          node scripts/verify-dist-og.mjs
           node --input-type=module -e '
             import fs from "node:fs";
             import { resolveSiteUrl } from "./scripts/site-config.mjs";

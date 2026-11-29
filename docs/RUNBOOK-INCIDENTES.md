@@ -89,7 +89,7 @@ Guía de acción rápida para el comité organizador ante incidentes durante la 
 
 **Meta:** restaurar el servicio en **menos de 5 minutos**.
 
-1. Entra a **Cloudflare Dashboard → Workers & Pages → tu Worker (`torneo-del-pavo-2-0`) → Deployments**.
+1. Entra a **Cloudflare Dashboard → Workers & Pages → tu Worker (`torneodelpavo2026`) → Deployments**.
 2. Localiza el último despliegue anterior que mostraba estado correcto.
 3. Haz clic en **`⋯` → Rollback to this deployment** y confirma.
 4. En menos de 1 minuto la URL pública volverá a la versión estable anterior mientras revisas el error en una rama de pruebas antes de volver a fusionar a `main`.

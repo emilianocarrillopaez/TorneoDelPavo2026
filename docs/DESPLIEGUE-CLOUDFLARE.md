@@ -12,17 +12,17 @@ Sigue estos pasos en el orden exacto:
 
 1. **Crear o ubicar el Worker y conectar el repositorio privado:**
    - Entra a [dash.cloudflare.com](https://dash.cloudflare.com/) en el plan **Free**.
-   - Ve a **Workers & Pages → Crear** (*Create*) o abre tu Worker existente llamado exactamente **`torneo-del-pavo-2-0`**.
+   - Ve a **Workers & Pages → Crear** (*Create*) o abre tu Worker existente llamado exactamente **`torneodelpavo2026`**.
    - Conecta tu repositorio **privado** de GitHub limitando el acceso únicamente a este repositorio.
    - **Rama de producción (*Production branch*):** `main`
-   - *Validación importante:* el nombre del Worker en Cloudflare debe ser exactamente **`torneo-del-pavo-2-0`** para coincidir letra por letra con `"name": "torneo-del-pavo-2-0"` en `wrangler.jsonc`.
+   - *Validación importante:* el nombre del Worker en Cloudflare debe ser exactamente **`torneodelpavo2026`** para coincidir letra por letra con `"name": "torneodelpavo2026"` en `wrangler.jsonc` y `"workerName": "torneodelpavo2026"` en `site.config.json`.
 
 2. **Configurar los comandos de compilación y despliegue (*Build configuration*):**
    - **Build command (Comando de build):**
      ```bash
      bun run build
      ```
-     *(Cloudflare instala dependencias usando `bun.lock` y ejecuta `prebuild` → `vite build` generando `./dist` junto con `dist/_headers`, `dist/robots.txt` y `dist/sitemap.xml`).*
+     *(Cloudflare instala dependencias usando `bun.lock` y ejecuta `prebuild` → `vite build` → `verify-dist-og` generando `./dist` junto con `dist/_headers`, `dist/robots.txt` y `dist/sitemap.xml` desde `site.config.json`).*
    - **Deploy command (Comando de despliegue):**
      ```bash
      npx wrangler deploy
@@ -31,7 +31,7 @@ Sigue estos pasos en el orden exacto:
    - **Archivo `wrangler.jsonc` en la raíz (ya incluido en el repositorio):**
      ```jsonc
      {
-       "name": "torneo-del-pavo-2-0",
+       "name": "torneodelpavo2026",
        "compatibility_date": "2026-11-25",
        "assets": {
          "directory": "./dist",
@@ -42,14 +42,14 @@ Sigue estos pasos en el orden exacto:
      `not_found_handling: "single-page-application"` hace que rutas profundas como `/admin` y `/participantes` respondan `index.html` al recargar sin crear `404.html`.
 
 3. **URL pública en `site.config.json` y variables de build (*Build Variables and Secrets*):**
-   - La URL pública oficial del sitio **ya vive en `site.config.json`** en la raíz del repositorio:
+   - La URL pública oficial y el nombre del Worker **ya viven en `site.config.json`** en la raíz del repositorio:
      ```json
      {
-       "siteUrl": "https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev"
+       "siteUrl": "https://torneodelpavo2026.clubdongonzalo.workers.dev",
+       "workerName": "torneodelpavo2026"
      }
      ```
-   - Gracias a esto, **el build no depende de `VITE_SITE_URL` en el panel de Cloudflare**. Si algún día cambia la URL oficial (por ejemplo al agregar un dominio propio), simplemente **edita `site.config.json` y haz commit** a `main`.
-   - La variable `VITE_SITE_URL` en Cloudflare pasa a ser **opcional** (sirve únicamente para sobrescribir `site.config.json` en un entorno puntual).
+   - Una vez que la URL vive en `site.config.json`, el comando de build debe ser simplemente `bun run build` y **NO debe quedar ninguna variable `VITE_SITE_URL` configurada en el panel de Cloudflare**, porque **tendría prioridad sobre `site.config.json`** y podría reintroducir una URL equivocada. Si algún día cambia la URL oficial, edita `site.config.json` y haz commit a `main`.
    - Entra a **Settings → Build → Build Variables and Secrets** (**NO** en *Runtime Variables*) y configura:
 
    | Variable | Valor exacto | Obligatoria |
@@ -57,8 +57,8 @@ Sigue estos pasos en el orden exacto:
    | `NODE_VERSION` | `22.23.5` | Sí |
    | `BUN_VERSION` | `1.4.4` | Sí |
    | `VITE_APP_ENV` | `production` | Sí |
-   | `VITE_SITE_URL` | `https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` | **Opcional** (solo si quieres sobrescribir `site.config.json`) |
 
+   - *(Si existe una variable previa `VITE_SITE_URL` en el panel, bórrala para que siempre mande `site.config.json`.)*
    - *(Opcional cuando ya tengas App Check listo)*: agrega también en *Build Variables and Secrets* la variable `VITE_RECAPTCHA_SITE_KEY` con la Site Key de reCAPTCHA Enterprise.
    - *Nota sobre versiones:* fijar `BUN_VERSION=1.4.4` (igual que `.github/workflows/ci.yml`) y `NODE_VERSION=22.23.5` (`.node-version`) garantiza que Cloudflare lea el formato de texto de `bun.lock` sin fallos.
 
@@ -67,11 +67,11 @@ Sigue estos pasos en el orden exacto:
    - **NO fusiones ese Pull Request** (el repositorio ya incluye `wrangler.jsonc` exacto para Static Assets SPA). Ciérralo directamente.
 
 5. **Configuración obligatoria después del primer despliegue (URL `.workers.dev`):**
-   - La URL pública definitiva del Worker es **`https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev`** (visible en **Settings → Domains & Routes**).
-   - Agrega el dominio `torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` en los 3 puntos de seguridad (ver detalles en [`docs/PASOS-MANUALES.md`](PASOS-MANUALES.md)):
-     1. **Firebase Auth → Settings → Authorized domains**: añade `torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` (**sin** `https://`).
-     2. **Google Cloud Console → reCAPTCHA Enterprise**: añade `torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` a tu Site Key.
-     3. **Google Cloud Console → APIs & Services → Credentials**: restringe tu API Key Web de navegador al referrer `https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/*`.
+   - La URL pública definitiva del Worker es **`https://torneodelpavo2026.clubdongonzalo.workers.dev`** (visible en **Settings → Domains & Routes**).
+   - Agrega el dominio `torneodelpavo2026.clubdongonzalo.workers.dev` en los 3 puntos de seguridad (ver detalles en [`docs/PASOS-MANUALES.md`](PASOS-MANUALES.md)):
+     1. **Firebase Auth → Settings → Authorized domains**: añade `torneodelpavo2026.clubdongonzalo.workers.dev` (**sin** `https://`).
+     2. **Google Cloud Console → reCAPTCHA Enterprise**: añade `torneodelpavo2026.clubdongonzalo.workers.dev` a tu Site Key.
+     3. **Google Cloud Console → APIs & Services → Credentials**: restringe tu API Key Web de navegador al referrer `https://torneodelpavo2026.clubdongonzalo.workers.dev/*`.
    - **Prueba el login de `/admin`** con tu cuenta autorizada en **Chrome de escritorio** y en un **teléfono celular** (Android Chrome / iPhone Safari).
    - **Importante sobre vistas previas (*Preview URLs*):** las URLs de vista previa generadas por ramas o Pull Requests en Cloudflare tienen otro subdominio y **no están autorizadas** en Firebase Auth, reCAPTCHA ni en las restricciones HTTP de la API Key, por lo que **el login de `/admin` no funciona ahí** (es esperado por seguridad).
 
@@ -114,7 +114,7 @@ bunx --no-install wrangler deploy
 
 Si una actualización en `main` rompe la página o muestra un error tras publicarse:
 
-1. Entra al panel de Cloudflare → **Workers & Pages → `torneo-del-pavo-2-0` → Deployments** (historial de despliegues).
+1. Entra al panel de Cloudflare → **Workers & Pages → `torneodelpavo2026` → Deployments** (historial de despliegues).
 2. Busca el despliegue inmediatamente anterior que funcionaba bien (estado *Active* / exitoso previo).
 3. Haz clic en el botón de opciones (**`⋯`**) a la derecha de ese despliegue y selecciona **Rollback to this deployment** (*Revertir a este despliegue*).
 4. Confirma. En menos de 1 minuto Cloudflare vuelve a servir la versión anterior de tus activos estáticos sin tocar los datos en Firestore.
@@ -125,13 +125,13 @@ Si una actualización en `main` rompe la página o muestra un error tras publica
 
 | Error / Síntoma | Causa probable | Solución |
 | --- | --- | --- |
-| **`No se encontró una URL pública válida` o URL inválida** | Se borró/dañó `site.config.json` o la variable opcional `VITE_SITE_URL` tiene `PEGA_AQUI`, `http://` o barra final `/`. | Verifica que `site.config.json` tenga `"siteUrl": "https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev"` (sin `/` final) o corrige/elimina `VITE_SITE_URL` en *Build Variables*. |
+| **`No se encontró una URL pública válida` o URL inválida** | Se borró/dañó `site.config.json` o existe una variable `VITE_SITE_URL` residual con `PEGA_AQUI`, `http://` o barra final `/`. | Verifica que `site.config.json` tenga `"siteUrl": "https://torneodelpavo2026.clubdongonzalo.workers.dev"` y `"workerName": "torneodelpavo2026"` y elimina `VITE_SITE_URL` de *Build Variables*. |
 | **`Directory "./dist" does not exist`** | Falló `bun run build` antes de ejecutar `npx wrangler deploy`, o el *Build command* está vacío/equivocado. | Revisa el log de compilación arriba del error, confirma **Build command** = `bun run build` y **Root directory** vacío. |
-| **El despliegue falla porque el nombre del Worker no coincide** | El Worker en Cloudflare tiene otro nombre distinto de `torneo-del-pavo-2-0`. | Crea/renombra el Worker como `torneo-del-pavo-2-0` o confirma que `"name"` en `wrangler.jsonc` coincide letra por letra con el nombre en el panel de Cloudflare. |
+| **El despliegue falla porque el nombre del Worker no coincide** | El Worker en Cloudflare tiene otro nombre distinto de `torneodelpavo2026`. | Crea/renombra el Worker como `torneodelpavo2026` o confirma que `"name"` en `wrangler.jsonc` y `"workerName"` en `site.config.json` coinciden letra por letra con el nombre en Cloudflare. |
 | **Falta `wrangler.jsonc` o ruta `/admin` / `/participantes` da 404** | Se eliminó `wrangler.jsonc`, falta `not_found_handling: "single-page-application"`, o se creó `dist/404.html`. | Ejecuta `bun run check:wrangler`, asegúrate de conservar `wrangler.jsonc` exacto en la raíz y confirma que no existe `public/404.html` ni `dist/404.html`. |
 | **Fallo al instalar paquetes por versión de Bun o lockfile** | Cloudflare intentó usar `npm ci` o una versión antigua de Bun incompatible con `bun.lock` en texto. | Verifica en **Settings → Build → Build Variables and Secrets** que `BUN_VERSION=1.4.4` y `NODE_VERSION=22.23.5` estén configuradas. |
 | **La consola del navegador reporta recurso bloqueado por CSP** | Un origen legítimo nuevo (ej. subdominio de Firebase/reCAPTCHA) no está listado en `scripts/security-headers.mjs`. | Revisa el origen exacto en DevTools → Console, verifica que sea oficial de Google/Firebase, agrégalo únicamente en `scripts/security-headers.mjs`, recompila (`bun run build`) y despliega. |
-| **El login de Google Sign-In no funciona en `/admin`** | Falta `torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` en Firebase Auth → *Authorized domains*, falta el referrer en la API Key, o estás probando en una *Preview URL*. | Prueba siempre desde `https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev` (nunca en *Preview URLs*), agrega el dominio en Firebase Auth y Google Cloud API Key, y confirma que no exista `Cross-Origin-Opener-Policy: same-origin` en `dist/_headers`. |
+| **El login de Google Sign-In no funciona en `/admin`** | Falta `torneodelpavo2026.clubdongonzalo.workers.dev` en Firebase Auth → *Authorized domains*, falta el referrer en la API Key, o estás probando en una *Preview URL*. | Prueba siempre desde `https://torneodelpavo2026.clubdongonzalo.workers.dev` (nunca en *Preview URLs*), agrega el dominio en Firebase Auth y Google Cloud API Key, y confirma que no exista `Cross-Origin-Opener-Policy: same-origin` en `dist/_headers`. |
 
 ---
 

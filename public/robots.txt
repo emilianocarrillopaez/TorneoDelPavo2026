@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /admin
-Sitemap: https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/sitemap.xml
+Sitemap: https://torneodelpavo2026.clubdongonzalo.workers.dev/sitemap.xml

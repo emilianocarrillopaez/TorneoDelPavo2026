@@ -12,6 +12,7 @@ import { Participant, TournamentConfig } from '../types/tournament';
 import { formatWhatsAppUrl } from '../utils/tournamentUtils';
 import { copyTextSafely, isPlaceholderPaymentConfig } from '../utils/paymentConfig';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { ShareButton } from './ShareButton';
 
 interface RegistrationSuccessModalProps {
   participant: Participant;
@@ -227,23 +228,30 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
         )}
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3">
           {safeWhatsappHref && (
             <a
               href={safeWhatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-lg text-center flex items-center justify-center gap-2 transition-all"
+              className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold py-3 px-4 rounded-xl text-xs sm:text-sm shadow-lg text-center flex items-center justify-center gap-2 transition-all whitespace-nowrap"
             >
               <span>Avisar por WhatsApp</span>
               <ExternalLink size={15} />
             </a>
           )}
 
+          <ShareButton
+            config={config}
+            variant="modal"
+            label="Compartir Torneo"
+            text={`¡Ya me inscribí al ${config.titulo || 'Torneo del Pavo 2026'} del ${config.club || 'Club de Ajedrez Don Gonzalo'}! Nos vemos el ${config.fecha} a las ${config.hora} en ${config.lugar}. ¡Anímate a participar!`}
+          />
+
           <button
             type="button"
             onClick={onClose}
-            className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 font-bold py-3 px-4 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer"
+            className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-200 font-bold py-3 px-4 rounded-xl text-xs sm:text-sm transition-colors cursor-pointer whitespace-nowrap"
           >
             Cerrar resumen
           </button>

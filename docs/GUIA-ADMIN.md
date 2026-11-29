@@ -6,7 +6,7 @@ Esta guía explica paso a paso cómo operar el torneo desde el panel de administ
 
 ## 1. Cómo entrar y salir del panel
 
-1. Abre la página del torneo y entra a **`/admin`** (`https://torneo-del-pavo.pages.dev/admin`), o haz clic en el botón **Admin** en la parte inferior de la página.
+1. Abre la página del torneo y entra a **`/admin`** (`https://torneodelpavo2026.clubdongonzalo.workers.dev/admin`), o haz clic en el botón **Admin** en la parte inferior de la página.
 2. Presiona **Iniciar sesión con Google** y elige la cuenta Gmail autorizada del comité.
    - *Nota:* si usas un correo que no ha sido autorizado, verás un aviso indicando que no tiene permisos.
 3. Por seguridad, si dejas el panel abierto sin actividad durante **30 minutos**, la sesión se cierra automáticamente.

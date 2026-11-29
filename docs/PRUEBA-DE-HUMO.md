@@ -8,10 +8,10 @@ Ejecuta esta lista **después** de haber completado los pasos 1 a 8 de [`docs/PA
 
 ## 1. Verificación técnica de cabeceras y rutas profundas (`curl -I`)
 
-Ejecuta desde una terminal local usando la URL publicada (`https://torneo-del-pavo.pages.dev` o tu dominio final) y el nombre real de un archivo `.js` dentro de `dist/assets/` (puedes obtener el nombre exacto abriendo el código fuente de `/` o consultando `ls dist/assets`):
+Ejecuta desde una terminal local usando la URL publicada (`https://torneodelpavo2026.clubdongonzalo.workers.dev` o tu dominio final) y el nombre real de un archivo `.js` dentro de `dist/assets/` (puedes obtener el nombre exacto abriendo el código fuente de `/` o consultando `ls dist/assets`):
 
 ```bash
-SITE="https://torneo-del-pavo.pages.dev"
+SITE="https://torneodelpavo2026.clubdongonzalo.workers.dev"
 
 # 1. Raíz: debe responder HTTP 200 con CSP, X-Frame-Options: DENY, nosniff, Referrer-Policy, Permissions-Policy, HSTS
 #    y SIN Cross-Origin-Opener-Policy: same-origin

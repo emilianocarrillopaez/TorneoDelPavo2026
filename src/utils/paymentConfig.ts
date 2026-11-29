@@ -85,7 +85,47 @@ export function isPlaceholderPaymentConfig(
 }
 
 /**
- * Copia texto al portapapeles con respaldo `execCommand('copy')` para navegadores móviles/Safari.
+ * Copia texto de forma síncrona mediante `execCommand('copy')` mientras el documento aún conserva el foco
+ * (útil al hacer clic en enlaces `target="_blank"` antes de que la nueva pestaña tome el foco).
+ */
+export function copyTextSync(text: string): boolean {
+  if (!text || typeof document === 'undefined') return false;
+  const previousActive =
+    document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '0';
+  textarea.style.left = '0';
+  textarea.style.width = '1px';
+  textarea.style.height = '1px';
+  textarea.style.padding = '0';
+  textarea.style.border = 'none';
+  textarea.style.outline = 'none';
+  textarea.style.boxShadow = 'none';
+  textarea.style.background = 'transparent';
+  textarea.style.opacity = '0';
+  textarea.style.fontSize = '16px';
+  document.body.appendChild(textarea);
+
+  try {
+    textarea.focus({ preventScroll: true });
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+    if (previousActive && previousActive.isConnected) {
+      previousActive.focus({ preventScroll: true });
+    }
+  }
+}
+
+/**
+ * Copia texto al portapapeles con respaldo síncrono `execCommand('copy')` para navegadores móviles/Safari.
  */
 export async function copyTextSafely(text: string): Promise<boolean> {
   if (!text) return false;
@@ -99,23 +139,5 @@ export async function copyTextSafely(text: string): Promise<boolean> {
     }
   }
 
-  if (typeof document === 'undefined') return false;
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.top = '-9999px';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-
-  try {
-    textarea.focus();
-    textarea.select();
-    textarea.setSelectionRange(0, text.length);
-    return document.execCommand('copy');
-  } catch {
-    return false;
-  } finally {
-    document.body.removeChild(textarea);
-  }
+  return copyTextSync(text);
 }

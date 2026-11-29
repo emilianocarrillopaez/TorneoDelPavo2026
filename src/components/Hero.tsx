@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { TournamentConfig } from '../types/tournament';
 import { EventCountdown } from './EventCountdown';
+import { ShareButton } from './ShareButton';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { buildEventIcsDataUri, buildGoogleCalendarUrl } from '../utils/tournamentUtils';
 
@@ -360,10 +361,10 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
 
             {/* CTAs */}
-            <div className="flex flex-col sm:flex-row gap-4 pt-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-4 pt-2">
               <a
                 href="#registro"
-                className="flex-1 bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-emerald-950 font-black font-festive text-center py-4 px-6 rounded-2xl text-lg sm:text-xl shadow-[0_6px_20px_rgba(250,204,21,0.35)] hover:shadow-[0_8px_25px_rgba(250,204,21,0.5)] transform hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 group"
+                className="flex-1 min-w-[210px] bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-400 text-emerald-950 font-black font-festive text-center py-4 px-6 rounded-2xl text-lg sm:text-xl shadow-[0_6px_20px_rgba(250,204,21,0.35)] hover:shadow-[0_8px_25px_rgba(250,204,21,0.5)] transform hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center justify-center gap-2 group whitespace-nowrap"
               >
                 <span>{isWaitlist ? 'Lista de Espera' : '¡Inscríbete Ahora!'}</span>
                 <span aria-hidden="true" className="group-hover:translate-x-1 transition-transform">
@@ -375,7 +376,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <button
                   type="button"
                   onClick={onViewParticipants}
-                  className="bg-emerald-950/90 hover:bg-emerald-900 text-amber-300 font-bold py-4 px-6 rounded-2xl text-base border-2 border-amber-400/70 shadow-lg text-center flex items-center justify-center gap-2 transition-all hover:scale-102 cursor-pointer"
+                  className="bg-emerald-950/90 hover:bg-emerald-900 text-amber-300 font-bold py-4 px-5 rounded-2xl text-base border-2 border-amber-400/70 shadow-lg text-center flex items-center justify-center gap-2 transition-all hover:scale-102 cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <Users size={18} className="text-yellow-300" aria-hidden="true" />
                   <span>Ver Participantes</span>
@@ -385,11 +386,13 @@ export const Hero: React.FC<HeroProps> = ({
               <button
                 type="button"
                 onClick={() => setShowConvocatoriaModal(true)}
-                className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 font-bold py-4 px-5 rounded-2xl text-base border border-emerald-600/60 shadow-lg text-center flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                className="bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 font-bold py-4 px-5 rounded-2xl text-base border border-emerald-600/60 shadow-lg text-center flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <FileText size={18} className="text-amber-400" aria-hidden="true" />
                 <span>Bases Oficiales</span>
               </button>
+
+              <ShareButton config={config} variant="hero" label="Compartir" />
             </div>
 
             <p className="text-xs text-center sm:text-left text-emerald-300/90 flex items-center justify-center sm:justify-start gap-1.5">

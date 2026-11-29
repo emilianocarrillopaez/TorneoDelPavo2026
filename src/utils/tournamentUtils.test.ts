@@ -592,14 +592,20 @@ test('site-config.mjs resolves VITE_SITE_URL > site.config.json, enforces strict
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
-  const { resolveSiteUrl } = await import('../../scripts/site-config.mjs');
+  const { readSiteConfig, resolveSiteUrl } = await import('../../scripts/site-config.mjs');
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-sitecfg-test-'));
   const configPath = path.join(tmpRoot, 'site.config.json');
-  const expectedRepoUrl = 'https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev';
+  const repoConfig = readSiteConfig();
+  const expectedRepoUrl = repoConfig.siteUrl || '';
+  assert.ok(expectedRepoUrl.startsWith('https://'));
 
   try {
-    fs.writeFileSync(configPath, JSON.stringify({ siteUrl: expectedRepoUrl }), 'utf8');
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({ siteUrl: expectedRepoUrl, workerName: repoConfig.workerName }),
+      'utf8'
+    );
 
     // 1. Con variable de entorno válida -> usa la del entorno (sobrescribe site.config.json)
     assert.equal(
@@ -645,14 +651,14 @@ test('site-config.mjs resolves VITE_SITE_URL > site.config.json, enforces strict
       /site\.config\.json.*VITE_SITE_URL/
     );
 
-    // 4. Con PEGA_AQUI, sin https://, con barra final, example, localhost o pages.dev -> falla en modo estricto
+    // 4. Con PEGA_AQUI, sin https://, con barra final, example, localhost o *.pages.dev -> falla en modo estricto
     const invalidCases = [
       'https://PEGA_AQUI.workers.dev',
-      'http://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev',
-      'https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/',
+      expectedRepoUrl.replace('https://', 'http://'),
+      `${expectedRepoUrl}/`,
       'https://example.com',
       'https://localhost:4173',
-      'https://torneo-del-pavo.pages.dev',
+      'https://vista-previa.pages.dev',
     ];
     for (const badUrl of invalidCases) {
       assert.throws(
@@ -701,12 +707,14 @@ test('generate-seo-files blocks forbidden internal files in public/, excludes /p
   const os = await import('node:os');
   const path = await import('node:path');
   const { build } = await import('vite');
+  const { readSiteConfigUrl } = await import('../../scripts/site-config.mjs');
   const {
     assertNoForbiddenPublicFiles,
     generateSeoAndHeaderFiles,
   } = await import('../../scripts/generate-seo-files.mjs');
 
-  const expectedRepoUrl = 'https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev';
+  const expectedRepoUrl = readSiteConfigUrl() || '';
+  assert.ok(expectedRepoUrl.startsWith('https://'));
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-public-test-'));
   const tmpPublic = path.join(tmpRoot, 'public');
   const tmpOut = path.join(tmpRoot, 'dist');
@@ -777,25 +785,71 @@ test('generate-seo-files blocks forbidden internal files in public/, excludes /p
   }
 });
 
-test('check-wrangler-config validates valid wrangler.jsonc (with comments) and rejects every invalid configuration', async () => {
+test('check-wrangler-config reads site.config.json, enforces workerName and siteUrl coherence, and rejects every invalid configuration', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
+  const { readSiteConfig } = await import('../../scripts/site-config.mjs');
   const { validateWranglerConfig } = await import('../../scripts/check-wrangler-config.mjs');
 
+  // 0. El repositorio real actual debe validar limpiamente usando site.config.json y wrangler.jsonc
+  const realSiteCfg = readSiteConfig();
+  assert.ok(realSiteCfg.workerName);
+  assert.ok(realSiteCfg.siteUrl);
+  const realWrangler = validateWranglerConfig(process.cwd());
+  assert.equal(realWrangler.name, realSiteCfg.workerName);
+
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-wrangler-test-'));
+  const sampleWorker = 'worker-prueba-ajedrez';
+  const sampleSiteUrl = `https://${sampleWorker}.subdominio-ejemplo.workers.dev`;
+  const siteConfigFile = path.join(tmpRoot, 'site.config.json');
+  const wranglerFile = path.join(tmpRoot, 'wrangler.jsonc');
+
   try {
-    // 1. Archivo faltante
+    // 1. Falta site.config.json
+    assert.throws(() => validateWranglerConfig(tmpRoot), /Falta site\.config\.json/);
+
+    // 2. Falta workerName en site.config.json
+    fs.writeFileSync(siteConfigFile, JSON.stringify({ siteUrl: sampleSiteUrl }), 'utf8');
+    assert.throws(() => validateWranglerConfig(tmpRoot), /Falta "workerName"/);
+
+    // 3. Caso exacto del error previo: siteUrl con otro nombre de Worker (no empieza con workerName.)
+    fs.writeFileSync(
+      siteConfigFile,
+      JSON.stringify({
+        siteUrl: 'https://otro-worker-distinto.subdominio-ejemplo.workers.dev',
+        workerName: sampleWorker,
+      }),
+      'utf8'
+    );
+    assert.throws(() => validateWranglerConfig(tmpRoot), /Error de coherencia en site\.config\.json/);
+
+    // 4. siteUrl que no termina en .workers.dev
+    fs.writeFileSync(
+      siteConfigFile,
+      JSON.stringify({
+        siteUrl: `https://${sampleWorker}.ejemplo.com`,
+        workerName: sampleWorker,
+      }),
+      'utf8'
+    );
+    assert.throws(() => validateWranglerConfig(tmpRoot), /no termina en "\.workers\.dev"/);
+
+    // Restaurar site.config.json válido y probar falta de wrangler.jsonc
+    fs.writeFileSync(
+      siteConfigFile,
+      JSON.stringify({ siteUrl: sampleSiteUrl, workerName: sampleWorker }),
+      'utf8'
+    );
     assert.throws(() => validateWranglerConfig(tmpRoot), /Falta wrangler\.jsonc/);
 
-    // 2. Configuración válida con comentarios JSONC y URL literal https:// (no se debe cortar como comentario)
-    const wranglerFile = path.join(tmpRoot, 'wrangler.jsonc');
+    // 5. Configuración válida con comentarios JSONC y URL literal https:// (no se debe cortar como comentario)
     fs.writeFileSync(
       wranglerFile,
       `{
         // Comentario de línea https://ejemplo.com
         /* Bloque multilínea */
-        "name": "torneo-del-pavo-2-0",
+        "name": "${sampleWorker}",
         "compatibility_date": "2026-11-25",
         "assets": {
           "directory": "./dist",
@@ -805,9 +859,9 @@ test('check-wrangler-config validates valid wrangler.jsonc (with comments) and r
       'utf8'
     );
     const okConfig = validateWranglerConfig(tmpRoot);
-    assert.equal(okConfig.name, 'torneo-del-pavo-2-0');
+    assert.equal(okConfig.name, sampleWorker);
 
-    // 3. Nombre distinto
+    // 6. wrangler.jsonc con name distinto a workerName de site.config.json
     fs.writeFileSync(
       wranglerFile,
       JSON.stringify({
@@ -816,35 +870,35 @@ test('check-wrangler-config validates valid wrangler.jsonc (with comments) and r
       }),
       'utf8'
     );
-    assert.throws(() => validateWranglerConfig(tmpRoot), /torneo-del-pavo-2-0/);
+    assert.throws(() => validateWranglerConfig(tmpRoot), /no coincide con "workerName"/);
 
-    // 4. Directorio distinto de ./dist
+    // 7. Directorio distinto de ./dist
     fs.writeFileSync(
       wranglerFile,
       JSON.stringify({
-        name: 'torneo-del-pavo-2-0',
+        name: sampleWorker,
         assets: { directory: './build', not_found_handling: 'single-page-application' },
       }),
       'utf8'
     );
     assert.throws(() => validateWranglerConfig(tmpRoot), /assets\.directory/);
 
-    // 5. not_found_handling distinto de single-page-application
+    // 8. not_found_handling distinto de single-page-application
     fs.writeFileSync(
       wranglerFile,
       JSON.stringify({
-        name: 'torneo-del-pavo-2-0',
+        name: sampleWorker,
         assets: { directory: './dist', not_found_handling: '404-page' },
       }),
       'utf8'
     );
     assert.throws(() => validateWranglerConfig(tmpRoot), /not_found_handling/);
 
-    // 6. Presencia de "main"
+    // 9. Presencia de "main"
     fs.writeFileSync(
       wranglerFile,
       JSON.stringify({
-        name: 'torneo-del-pavo-2-0',
+        name: sampleWorker,
         main: 'src/worker.ts',
         assets: { directory: './dist', not_found_handling: 'single-page-application' },
       }),
@@ -852,11 +906,11 @@ test('check-wrangler-config validates valid wrangler.jsonc (with comments) and r
     );
     assert.throws(() => validateWranglerConfig(tmpRoot), /"main"/);
 
-    // 7. Existencia de dist/404.html
+    // 10. Existencia de dist/404.html
     fs.writeFileSync(
       wranglerFile,
       JSON.stringify({
-        name: 'torneo-del-pavo-2-0',
+        name: sampleWorker,
         assets: { directory: './dist', not_found_handling: 'single-page-application' },
       }),
       'utf8'
@@ -1109,6 +1163,251 @@ test('cleanup-old-artifacts.mjs filters only older completed reportes-* artifact
   }
 });
 
+test('verify-dist-og validates public/img/og-convocatoria-v3.jpg (baseline SOF0), warns on progressive SOF2 without failing, and validates share meta tags against site.config.json', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { readSiteConfigUrl } = await import('../../scripts/site-config.mjs');
+  const {
+    OG_IMAGE_REL_PATH,
+    OG_IMAGE_MAX_BYTES,
+    assertValidOgImage,
+    assertValidShareMetaInHtml,
+    verifyBuiltShareArtifacts,
+  } = await import('../../scripts/verify-dist-og.mjs');
 
+  // 1. La imagen real del proyecto debe ser JPEG baseline (SOF0), 1200x630 y <= 300 KB
+  const realImagePath = path.resolve(process.cwd(), 'public', OG_IMAGE_REL_PATH);
+  const realStats = assertValidOgImage(realImagePath);
+  assert.equal(realStats.width, 1200);
+  assert.equal(realStats.height, 630);
+  assert.equal(realStats.marker, 'SOF0');
+  assert.equal(realStats.isProgressive, false);
+  assert.equal(realStats.progressiveWarning, null);
+  assert.ok(realStats.bytes > 0 && realStats.bytes <= OG_IMAGE_MAX_BYTES);
 
+  const buildSyntheticJpeg = (
+    width: number,
+    height: number,
+    extraZeroBytes = 0,
+    sofByte = 0xc0
+  ) => {
+    // SOI + APP0 + SOF (11 bytes) + EOI + relleno opcional
+    const sof = Buffer.alloc(13);
+    sof[0] = 0xff;
+    sof[1] = sofByte; // SOF0 = 0xC0 (baseline), SOF2 = 0xC2 (progresivo)
+    sof.writeUInt16BE(11, 2);
+    sof[4] = 8; // precision
+    sof.writeUInt16BE(height, 5);
+    sof.writeUInt16BE(width, 7);
+    sof[9] = 3; // components
+    return Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00]),
+      sof,
+      Buffer.from([0xff, 0xd9]),
+      Buffer.alloc(extraZeroBytes),
+    ]);
+  };
 
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pavo-og-test-'));
+  try {
+    // 2. Falla si falta el archivo
+    assert.throws(
+      () => assertValidOgImage(path.join(tmpRoot, 'inexistente.jpg')),
+      /No se encontró la imagen obligatoria/
+    );
+
+    // 3. Falla si no es JPEG (por ejemplo PNG/WebP/SVG)
+    const pngFake = path.join(tmpRoot, 'fake.png');
+    fs.writeFileSync(pngFake, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    assert.throws(() => assertValidOgImage(pngFake), /no es un archivo JPEG válido/);
+
+    // 4. Falla si tiene dimensiones distintas a 1200x630
+    const wrongSizeJpg = path.join(tmpRoot, 'wrong-dims.jpg');
+    fs.writeFileSync(wrongSizeJpg, buildSyntheticJpeg(800, 1111));
+    assert.throws(() => assertValidOgImage(wrongSizeJpg), /mide 800×1111 px.*1200×630/);
+
+    // 5. Falla si excede 300 KB
+    const tooHeavyJpg = path.join(tmpRoot, 'heavy.jpg');
+    fs.writeFileSync(tooHeavyJpg, buildSyntheticJpeg(1200, 630, OG_IMAGE_MAX_BYTES + 10));
+    assert.throws(() => assertValidOgImage(tooHeavyJpg), /supera el máximo permitido de 300 KB/);
+
+    // 5b. Si un JPEG es progresivo (SOF2), advierte en español SIN fallar
+    const progressiveJpg = path.join(tmpRoot, 'prog.jpg');
+    fs.writeFileSync(progressiveJpg, buildSyntheticJpeg(1200, 630, 0, 0xc2));
+    const warnings: string[] = [];
+    const origWarn = console.warn;
+    console.warn = (msg: unknown) => {
+      warnings.push(String(msg));
+    };
+    try {
+      const progStats = assertValidOgImage(progressiveJpg);
+      assert.equal(progStats.isProgressive, true);
+      assert.equal(progStats.marker, 'SOF2');
+      assert.match(progStats.progressiveWarning || '', /Advertencia:.*progresivo.*SOF2/);
+      assert.equal(warnings.length, 1);
+    } finally {
+      console.warn = origWarn;
+    }
+
+    // 6. Valida HTML compilado coherente con site.config.json
+    const siteUrl = readSiteConfigUrl() || '';
+    assert.ok(siteUrl.startsWith('https://'));
+    const expectedImg = `${siteUrl}/${OG_IMAGE_REL_PATH}`;
+    const validHtml = `<!doctype html><html><head>
+      <meta property="og:type" content="website" />
+      <meta property="og:site_name" content="Club de Ajedrez Don Gonzalo" />
+      <meta property="og:locale" content="es_MX" />
+      <meta property="og:url" content="${siteUrl}/" />
+      <meta property="og:image" content="${expectedImg}" />
+      <meta property="og:image:secure_url" content="${expectedImg}" />
+      <meta property="og:image:type" content="image/jpeg" />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content="Cartel del Torneo del Pavo 2026" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:image" content="${expectedImg}" />
+      <meta name="twitter:image:alt" content="Cartel del Torneo del Pavo 2026" />
+      <script id="sports-event-jsonld" type="application/ld+json">{"@type":"SportsEvent","image":["${expectedImg}"]}</script>
+    </head></html>`;
+    assert.equal(assertValidShareMetaInHtml(validHtml, siteUrl).expectedImageUrl, expectedImg);
+
+    // 7. Rechaza og:image duplicada, localhost, *.pages.dev, imagen antigua o twitter:image distinta
+    const dupHtml = validHtml.replace(
+      '<meta name="twitter:card"',
+      `<meta property="og:image" content="${expectedImg}" />\n<meta name="twitter:card"`
+    );
+    assert.throws(() => assertValidShareMetaInHtml(dupHtml, siteUrl), /exactamente 1 etiqueta "og:image"/);
+
+    const localhostHtml = validHtml.replaceAll(siteUrl, 'https://localhost:3000');
+    assert.throws(() => assertValidShareMetaInHtml(localhostHtml, siteUrl), /dominio o imagen prohibida/);
+
+    const pagesDevHtml = validHtml.replaceAll(siteUrl, 'https://vista-previa.pages.dev');
+    assert.throws(() => assertValidShareMetaInHtml(pagesDevHtml, siteUrl), /dominio o imagen prohibida/);
+
+    const v2Html = validHtml.replaceAll('og-convocatoria-v3.jpg', 'og-convocatoria-v2.jpg');
+    assert.throws(() => assertValidShareMetaInHtml(v2Html, siteUrl), /dominio o imagen prohibida/);
+
+    const mismatchTwitterHtml = validHtml.replace(
+      `<meta name="twitter:image" content="${expectedImg}" />`,
+      `<meta name="twitter:image" content="${siteUrl}/img/otra.jpg" />`
+    );
+    assert.throws(() => assertValidShareMetaInHtml(mismatchTwitterHtml, siteUrl), /twitter:image/);
+
+    // 8. verifyBuiltShareArtifacts valida un directorio dist/ simulado con la imagen real
+    const fakeDist = path.join(tmpRoot, 'dist');
+    fs.mkdirSync(path.join(fakeDist, 'img'), { recursive: true });
+    fs.copyFileSync(realImagePath, path.join(fakeDist, OG_IMAGE_REL_PATH));
+    fs.writeFileSync(path.join(fakeDist, 'index.html'), validHtml, 'utf8');
+    const verified = verifyBuiltShareArtifacts({ distDir: fakeDist, expectedSiteUrl: siteUrl });
+    assert.equal(verified.expectedImageUrl, expectedImg);
+    assert.equal(verified.imageStats.width, 1200);
+    assert.equal(verified.imageStats.height, 630);
+    assert.equal(verified.imageStats.isProgressive, false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('shareUtils builds canonical share payload, handles navigator.share outcomes, and builds safe social fallback links', async () => {
+  const {
+    DEFAULT_PUBLIC_SHARE_URL,
+    buildTournamentSharePayload,
+    buildSocialShareLinks,
+    canUseNativeShare,
+    executeNativeShare,
+    formatClipboardShareText,
+    resolvePublicShareUrl,
+  } = await import('./shareUtils');
+
+  // 1. Resolución segura de URL canónica (prioriza env > origin > fallback oficial)
+  assert.equal(
+    resolvePublicShareUrl({
+      envSiteUrl: 'https://torneodelpavo2026.clubdongonzalo.workers.dev',
+      windowOrigin: 'http://localhost:3000',
+    }),
+    'https://torneodelpavo2026.clubdongonzalo.workers.dev/'
+  );
+  assert.equal(
+    resolvePublicShareUrl({
+      envSiteUrl: '',
+      windowOrigin: 'http://localhost:3000',
+    }),
+    'http://localhost:3000/'
+  );
+  assert.equal(
+    resolvePublicShareUrl({
+      customUrl: 'javascript:alert(1)',
+      envSiteUrl: '',
+      windowOrigin: '',
+    }),
+    DEFAULT_PUBLIC_SHARE_URL
+  );
+
+  // 2. Payload personalizado con datos del torneo
+  const payload = buildTournamentSharePayload(DEFAULT_CONFIG, {
+    envSiteUrl: 'https://torneodelpavo2026.clubdongonzalo.workers.dev',
+    text: '¡Acompáñame en el Torneo del Pavo 2026 en Durango!',
+  });
+  assert.equal(payload.title, 'Torneo del Pavo 2026 · Club de Ajedrez Don Gonzalo');
+  assert.equal(payload.text, '¡Acompáñame en el Torneo del Pavo 2026 en Durango!');
+  assert.equal(payload.url, 'https://torneodelpavo2026.clubdongonzalo.workers.dev/');
+
+  const defaultMsgPayload = buildTournamentSharePayload(DEFAULT_CONFIG, {
+    envSiteUrl: 'https://torneodelpavo2026.clubdongonzalo.workers.dev',
+  });
+  assert.match(defaultMsgPayload.text, /Torneo del Pavo 2026/);
+  assert.match(defaultMsgPayload.text, /Club de Ajedrez Don Gonzalo/);
+  assert.match(defaultMsgPayload.text, /\$200 MXN/);
+  assert.equal(defaultMsgPayload.text.includes('..'), false);
+
+  // 3. Ejecución de navigator.share: éxito, cancelación (AbortError), error y no soportado
+  let capturedData: ShareData | null = null;
+  const mockNavSuccess = {
+    canShare: () => true,
+    share: async (data: ShareData) => {
+      capturedData = data;
+    },
+  };
+  assert.equal(canUseNativeShare(mockNavSuccess, payload), true);
+  assert.deepEqual(await executeNativeShare(payload, mockNavSuccess), { status: 'shared' });
+  assert.deepEqual(capturedData, payload);
+
+  const mockNavAbort = {
+    share: async () => {
+      const err = new Error('User cancelled');
+      err.name = 'AbortError';
+      throw err;
+    },
+  };
+  assert.deepEqual(await executeNativeShare(payload, mockNavAbort), { status: 'aborted' });
+
+  const mockNavBlocked = {
+    share: async () => {
+      const err = new Error('Permission denied');
+      err.name = 'NotAllowedError';
+      throw err;
+    },
+  };
+  assert.deepEqual(await executeNativeShare(payload, mockNavBlocked), {
+    status: 'error',
+    errorName: 'NotAllowedError',
+  });
+
+  assert.equal(canUseNativeShare(null, payload), false);
+  assert.deepEqual(await executeNativeShare(payload, {}), { status: 'unsupported' });
+
+  // 4. Enlaces de respaldo para redes sociales y texto de portapapeles
+  const links = buildSocialShareLinks(payload);
+  assert.ok(links.whatsapp.startsWith('https://wa.me/?text='));
+  assert.ok(links.facebook.startsWith('https://www.facebook.com/sharer/sharer.php?u='));
+  assert.ok(links.x.startsWith('https://twitter.com/intent/tweet?text='));
+  assert.equal(links.instagram, 'https://www.instagram.com/');
+  assert.ok(decodeURIComponent(links.whatsapp).includes(payload.text));
+  assert.ok(decodeURIComponent(links.whatsapp).includes(payload.url));
+
+  const clip = formatClipboardShareText(payload);
+  assert.ok(clip.includes(payload.title));
+  assert.ok(clip.includes(payload.text));
+  assert.ok(clip.includes(payload.url));
+});

@@ -1,0 +1,190 @@
+================================================================================
+REPORTE: TARJETA AL COMPARTIR (Open Graph, Twitter Card y JSON-LD)
+Torneo del Pavo 2026 — Club de Ajedrez Don Gonzalo
+================================================================================
+
+1. TABLA DE CAMBIOS (1–5)
+--------------------------------------------------------------------------------
+Cambio | Archivos creados / modificados / eliminados                         | Estado
+-------+---------------------------------------------------------------------+-----------------------
+1      | Movido: public/assets/aistudio/og-convocatoria-completo_d9fdc2f6.jpg| Corregido y verificado
+       | -> public/img/og-convocatoria-v2.jpg; eliminada public/assets/      |
+2      | index.html, src/App.tsx (JSON-LD dinámico)                          | Corregido y verificado
+3      | Eliminado: public/img/cartel-2026-og.jpg (conservadas .webp)        | Corregido y verificado
+4      | scripts/verify-dist-og.mjs, scripts/generate-seo-files.mjs,         | Corregido y verificado
+       | package.json, .github/workflows/ci.yml,                             |
+       | src/utils/tournamentUtils.test.ts                                   |
+5      | README.md (sección «Cómo cambiar la imagen al compartir»)             | Corregido y verificado
+
+2. HALLAZGOS Y DISCREPANCIAS REPORTADAS (SIN MODIFICAR)
+--------------------------------------------------------------------------------
+A) Discrepancia en la URL pública del sitio (`site.config.json` vs prompt):
+   - El prompt indicó: https://torneodelpavo2026.clubdongonzalo.workers.dev
+   - El archivo real `site.config.json` en el repositorio contiene:
+     {
+       "siteUrl": "https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev"
+     }
+   - Nota: Hay dos diferencias: el nombre del Worker (`torneodelpavo2026` vs
+     `torneo-del-pavo-2-0`) y el subdominio de la cuenta (`clubdongonzalo` vs
+     `club-don-gonzalo`).
+   - Tal como pediste ("si esa URL no coincide con la real, repórtalo y no la
+     cambies sin avisarme"), `site.config.json` NO fue modificado.
+
+B) Mecanismo existente de resolución de URL en el proyecto:
+   - `index.html` usa el marcador `%VITE_SITE_URL%`, sustituido en pre-transform
+     por el plugin `siteUrlHtmlPlugin` en `vite.config.ts`, el cual llama a
+     `resolveSiteUrl()` en `scripts/site-config.mjs` (prioridad: variable
+     `VITE_SITE_URL` si existe -> `siteUrl` de `site.config.json` -> error en
+     modo estricto). Se conservó exactamente ese mecanismo.
+
+C) Discrepancia detectada en `wrangler.jsonc` vs `scripts/check-wrangler-config.mjs`:
+   - `wrangler.jsonc` tiene `"name": "torneodelpavo2026"`, mientras que
+     `scripts/check-wrangler-config.mjs` aún exige `EXPECTED_WORKER_NAME =
+     'torneo-del-pavo-2-0'`.
+   - Al ejecutar `bun run check:wrangler` falla con exit code 1:
+     `❌ El campo "name" en wrangler.jsonc debe ser exactamente "torneo-del-pavo-2-0" (actual: "torneodelpavo2026").`
+   - No se modificó `scripts/check-wrangler-config.mjs` ni `wrangler.jsonc`
+     para respetar la regla de hacer únicamente los cambios de esta lista.
+
+3. DIMENSIONES Y PESO REALES DE LA IMAGEN
+--------------------------------------------------------------------------------
+- Ruta final: `public/img/og-convocatoria-v2.jpg` (y `dist/img/og-convocatoria-v2.jpg`)
+- Formato: JPEG progresivo (`FF D8 FF E0`, marcador `SOF2 / 0xC2`) — sin recomprimir ni redimensionar
+- Dimensiones reales: 1200 × 630 px
+- Peso real: 176,724 bytes (172.58 KB / 176.72 kB decimal, dentro del máximo de 300 KB)
+
+4. SALIDA REAL DE `bun run lint`, `bun run test` Y `bun run build`
+--------------------------------------------------------------------------------
+--- bun run lint ---
+$ tsc --noEmit && eslint .
+
+/app/applet/firestore.rules
+  373:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  466:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  473:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+
+✖ 3 problems (0 errors, 3 warnings)
+(exit code 0)
+
+--- bun run test ---
+$ tsx --test src/utils/tournamentUtils.test.ts
+TAP version 13
+ok 1 - computeCountdown calculates exact remaining days, hours, minutes, and seconds
+ok 2 - computeCountdown handles elapsed event dates and invalid dates safely
+ok 3 - shuffleArray preserves all items without mutating original array
+ok 4 - calculateAgeAtTournament handles exact birthday boundaries and leap year Feb 29
+ok 5 - deriveAgeCutoffs derives dynamic legal and Juvenil cutoffs from fechaIso
+ok 6 - toPublicParticipantPayload omits exact age for minors and keeps only range
+ok 7 - validateRegistrationInput enforces receipt, privacy notice, age coherence, Elo FIDE rule, future dates, and minor tutor consent
+ok 8 - isPlaceholderPaymentConfig detects missing, pending, or example payment data reliably
+ok 9 - normalizeTournamentConfig upgrades legacy 2.0/schedule/map/venue/prize fields and builds Android calendar links
+ok 10 - validateReceiptFileMeta rejects unsupported mime types and oversized files
+ok 11 - receiptUtils validates magic bytes, safe data URLs, and file names
+ok 12 - generateSecureFolio produces unpredictable 6-char folios
+ok 13 - safeHttpUrl and formatWhatsAppUrl block dangerous URL protocols
+ok 14 - sanitizeSpreadsheetCell neutralizes formula injection prefixes
+ok 15 - sha256Hex and normalization helpers create deterministic duplicate hashes
+ok 16 - findPossibleDuplicates flags matching email, phone, or fuzzy accent-insensitive name
+ok 17 - public vs admin exports and Swiss pairing export isolate PII properly
+ok 18 - classifyAndFormatError returns actionable Spanish messages without leaking internal codes
+ok 19 - buildParticipantNames & validateRegistrationInput handle compound names, particles, apostrophes, hyphens, accents, and umlauts consistently
+ok 20 - security-headers single source of truth enforces Cloudflare Pages limits and safe CSP rules
+ok 21 - site-config.mjs resolves VITE_SITE_URL > site.config.json, enforces strict validation, and rejects placeholders/trailing slashes
+ok 22 - generate-seo-files blocks forbidden internal files in public/, excludes /participantes, and real Vite build without VITE_SITE_URL outputs site.config.json URL
+ok 23 - check-wrangler-config validates valid wrangler.jsonc (with comments) and rejects every invalid configuration
+ok 24 - parseJavaMajorVersion parses Java 8, 17, 21+, and invalid outputs accurately
+ok 25 - ci-report.mjs resets reports dir, preserves exit codes, builds concise summary, and blocks secrets
+ok 26 - cleanup-old-artifacts.mjs filters only older completed reportes-* artifacts and mocks API cleanup safely
+ok 27 - verify-dist-og validates public/img/og-convocatoria-v2.jpg, rejects invalid JPEGs/sizes/dimensions, and validates built share meta tags against site.config.json
+1..27
+# tests 27
+# pass 27
+# fail 0
+(exit code 0)
+
+--- bun run build ---
+$ node scripts/generate-seo-files.mjs
+✅ SEO y cabeceras generados para https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev (public/_headers, robots.txt, sitemap.xml)
+$ vite build && node scripts/verify-dist-og.mjs
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2330 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                     5.49 kB │ gzip:   1.69 kB
+dist/assets/index-0-z7_Bzr.css                     99.95 kB │ gzip:  13.85 kB
+dist/assets/rolldown-runtime-BCiCTKAo.js            1.30 kB │ gzip:   0.71 kB
+dist/assets/purify.es-Dzkdzyfv.js                  28.50 kB │ gzip:  11.42 kB
+dist/assets/jspdf.plugin.autotable-2eOJeXl-.js     30.30 kB │ gzip:   9.65 kB
+dist/assets/index.es-BEgfEKEQ.js                  151.41 kB │ gzip:  48.91 kB
+dist/assets/AdminPanel-Cc-L9H5O.js                176.74 kB │ gzip:  30.41 kB
+dist/assets/html2canvas-DgyG5QR-.js               199.40 kB │ gzip:  46.74 kB
+dist/assets/jspdf.es.min-Dy2BdM2r.js              399.68 kB │ gzip: 129.91 kB
+dist/assets/exceljs.min-CDmtrTPY.js               929.38 kB │ gzip: 256.38 kB
+dist/assets/index-Dsv56lQM.js                   1,495.13 kB │ gzip: 431.19 kB
+✓ built in 2.16s
+✅ Tarjeta OG verificada: https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/img/og-convocatoria-v2.jpg (1200×630 JPEG, 172.58 KB)
+(exit code 0)
+
+5. BLOQUE EXACTO DE ETIQUETAS EN `dist/index.html`
+--------------------------------------------------------------------------------
+    <!-- Open Graph / Facebook / WhatsApp (URL absoluta requerida) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Club de Ajedrez Don Gonzalo" />
+    <meta property="og:locale" content="es_MX" />
+    <meta
+      property="og:url"
+      content="https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/"
+    />
+    <meta property="og:title" content="Torneo del Pavo 2026 · Club de Ajedrez Don Gonzalo" />
+    <meta
+      property="og:description"
+      content="Torneo del Pavo 2026: Sábado 19 de diciembre de 2026 · 4:00 PM (16:00 hrs) · Corredor Constitución, Durango, Dgo. Más de $10,000 en premios. ¡Regístrate y aparta tu lugar!"
+    />
+    <meta
+      property="og:image"
+      content="https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/img/og-convocatoria-v2.jpg"
+    />
+    <meta
+      property="og:image:secure_url"
+      content="https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/img/og-convocatoria-v2.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Cartel del Torneo del Pavo 2026 del Club de Ajedrez Don Gonzalo: sábado 19 de diciembre de 2026 en el Corredor Constitución, Durango; inscripción $200 y más de $10,000 en premios."
+    />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Torneo del Pavo 2026 · Club de Ajedrez Don Gonzalo" />
+    <meta
+      name="twitter:description"
+      content="Torneo del Pavo 2026: Sábado 19 de diciembre de 2026 · 4:00 PM (16:00 hrs) · Corredor Constitución, Durango, Dgo. ¡Vivamos juntos la posada del ajedrez!"
+    />
+    <meta
+      name="twitter:image"
+      content="https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/img/og-convocatoria-v2.jpg"
+    />
+    <meta
+      name="twitter:image:alt"
+      content="Cartel del Torneo del Pavo 2026 del Club de Ajedrez Don Gonzalo"
+    />
+
+    Y en JSON-LD (`#sports-event-jsonld`):
+        "image": [
+          "https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev/img/og-convocatoria-v2.jpg"
+        ],
+
+6. LO QUE NO SE PUDO VERIFICAR
+--------------------------------------------------------------------------------
+- Renderizado real en WhatsApp, Facebook, Instagram y X (requiere que el sitio
+  esté desplegado públicamente en Cloudflare Workers y rastreado por los bots de
+  cada red social).
+- Despliegue real con Wrangler (`npx wrangler deploy`) ni ejecución del flujo
+  completo en GitHub Actions.
+- Si decides cambiar `site.config.json` a la nueva URL del Worker cuando
+  confirmes el subdominio real, vuelve a compilar (`bun run build`) para que las
+  etiquetas de `dist/index.html` reflejen esa URL.

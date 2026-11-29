@@ -32,10 +32,10 @@ function readEnvFileVar(key, cwd = process.cwd()) {
 
 /**
  * @param {string} [configPath]
- * @returns {string | undefined}
+ * @returns {{ siteUrl?: string; workerName?: string }}
  */
-export function readSiteConfigUrl(configPath = DEFAULT_SITE_CONFIG_PATH) {
-  if (!configPath || !fs.existsSync(configPath)) return undefined;
+export function readSiteConfig(configPath = DEFAULT_SITE_CONFIG_PATH) {
+  if (!configPath || !fs.existsSync(configPath)) return {};
   let parsed;
   try {
     parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -45,13 +45,75 @@ export function readSiteConfigUrl(configPath = DEFAULT_SITE_CONFIG_PATH) {
       { cause: err }
     );
   }
-  return typeof parsed?.siteUrl === 'string' ? parsed.siteUrl : undefined;
+  return {
+    siteUrl: typeof parsed?.siteUrl === 'string' ? parsed.siteUrl.trim() : undefined,
+    workerName: typeof parsed?.workerName === 'string' ? parsed.workerName.trim() : undefined,
+  };
+}
+
+/**
+ * @param {string} [configPath]
+ * @returns {string | undefined}
+ */
+export function readSiteConfigUrl(configPath = DEFAULT_SITE_CONFIG_PATH) {
+  return readSiteConfig(configPath).siteUrl;
+}
+
+/**
+ * @param {string} [configPath]
+ * @returns {string | undefined}
+ */
+export function readSiteConfigWorkerName(configPath = DEFAULT_SITE_CONFIG_PATH) {
+  return readSiteConfig(configPath).workerName;
+}
+
+/**
+ * Verifica coherencia entre workerName y el host de siteUrl (*.workers.dev).
+ * @param {{ siteUrl?: string; workerName?: string }} input
+ * @returns {{ valid: boolean; reason?: string; hostname?: string }}
+ */
+export function validateWorkerSiteCoherence({ siteUrl, workerName }) {
+  const cleanWorker = typeof workerName === 'string' ? workerName.trim() : '';
+  if (!cleanWorker) {
+    return { valid: false, reason: 'falta "workerName" en site.config.json' };
+  }
+  const cleanUrl = typeof siteUrl === 'string' ? siteUrl.trim() : '';
+  if (!cleanUrl) {
+    return { valid: false, reason: 'falta "siteUrl" en site.config.json' };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(cleanUrl);
+  } catch {
+    return { valid: false, reason: `"siteUrl" ("${cleanUrl}") no es una URL válida` };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  const expectedPrefix = `${cleanWorker.toLowerCase()}.`;
+
+  if (!hostname.startsWith(expectedPrefix)) {
+    return {
+      valid: false,
+      hostname,
+      reason: `el host de "siteUrl" ("${hostname}") no empieza con "${cleanWorker}."`,
+    };
+  }
+  if (!hostname.endsWith('.workers.dev')) {
+    return {
+      valid: false,
+      hostname,
+      reason: `el host de "siteUrl" ("${hostname}") no termina en ".workers.dev"`,
+    };
+  }
+
+  return { valid: true, hostname };
 }
 
 /**
  * Valida la URL canónica del sitio.
  * En modo estricto debe iniciar con https://, no terminar en "/" y no contener
- * valores de marcador o heredados (PEGA_AQUI, example, localhost, torneo-del-pavo.pages.dev).
+ * valores de marcador o heredados (PEGA_AQUI, example, localhost, *.pages.dev).
  * @param {string} rawUrl
  * @param {{ strict?: boolean }} [options]
  * @returns {{ valid: boolean; url: string; reason?: string }}
@@ -73,7 +135,8 @@ export function validateSiteUrl(rawUrl, { strict = true } = {}) {
   }
 
   const lower = value.toLowerCase();
-  const isLocalHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  const hostname = parsed.hostname.toLowerCase();
+  const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
 
   if (strict) {
     if (!value.startsWith('https://') || parsed.protocol !== 'https:') {
@@ -85,11 +148,11 @@ export function validateSiteUrl(rawUrl, { strict = true } = {}) {
     if (lower.includes('example')) {
       return { valid: false, url: '', reason: 'contiene un dominio de ejemplo ("example")' };
     }
-    if (lower.includes('localhost') || parsed.hostname === '127.0.0.1') {
+    if (lower.includes('localhost') || hostname === '127.0.0.1') {
       return { valid: false, url: '', reason: 'no puede apuntar a localhost/127.0.0.1 en producción' };
     }
-    if (lower.includes('torneo-del-pavo.pages.dev')) {
-      return { valid: false, url: '', reason: 'contiene el dominio antiguo torneo-del-pavo.pages.dev' };
+    if (hostname === 'pages.dev' || hostname.endsWith('.pages.dev')) {
+      return { valid: false, url: '', reason: 'no puede apuntar a un dominio *.pages.dev en producción' };
     }
   } else {
     if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalHost)) {
@@ -143,7 +206,7 @@ export function resolveSiteUrl(options = {}) {
     const checkEnv = validateSiteUrl(trimmedEnv, { strict: isStrictMode });
     if (!checkEnv.valid) {
       throw new Error(
-        `❌ Error de compilación: VITE_SITE_URL ("${trimmedEnv}") es inválida (${checkEnv.reason}). Debe comenzar con https://, no terminar en "/" y no contener PEGA_AQUI, example, localhost ni torneo-del-pavo.pages.dev.`
+        `❌ Error de compilación: VITE_SITE_URL ("${trimmedEnv}") es inválida (${checkEnv.reason}). Debe comenzar con https://, no terminar en "/" y no contener PEGA_AQUI, example, localhost ni dominios *.pages.dev.`
       );
     }
     return checkEnv.url;

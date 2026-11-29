@@ -2,6 +2,7 @@ import React from 'react';
 import { PhoneCall, MapPin, Shield, Heart, ShieldCheck } from 'lucide-react';
 import { TournamentConfig } from '../types/tournament';
 import { formatWhatsAppUrl } from '../utils/tournamentUtils';
+import { ShareButton } from './ShareButton';
 
 interface FooterProps {
   config: TournamentConfig;
@@ -132,6 +133,8 @@ export const Footer: React.FC<FooterProps> = ({
                 <span>WhatsApp oficial por confirmar por el organizador</span>
               </div>
             )}
+
+            <ShareButton config={config} variant="footer" label="Compartir Torneo en Redes" />
 
             <div className="flex flex-col gap-2 pt-1">
               <button

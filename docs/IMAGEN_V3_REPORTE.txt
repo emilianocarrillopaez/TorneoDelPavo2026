@@ -1,0 +1,79 @@
+================================================================================
+REPORTE: CAMBIAR LA IMAGEN DE COMPARTIR A LA VERSIÓN 3
+Torneo del Pavo 2026 — Club de Ajedrez Don Gonzalo
+================================================================================
+
+1. TABLA DE CAMBIOS (1–5)
+--------------------------------------------------------------------------------
+Cambio | Archivos creados / modificados / eliminados                         | Estado
+-------+---------------------------------------------------------------------+-----------------------
+1      | Movido: public/assets/aistudio/og-convocatoria-v3_3d5c5767.jpg      | Corregido y verificado
+       | -> public/img/og-convocatoria-v3.jpg; eliminada public/assets/      |
+2      | index.html, src/App.tsx, scripts/verify-dist-og.mjs,                | Corregido y verificado
+       | src/utils/tournamentUtils.test.ts, .github/workflows/ci.yml,        |
+       | README.md (sin tocar reportes históricos docs/*_REPORTE.txt)        |
+3      | Eliminado: public/img/og-convocatoria-v2.jpg                        | Corregido y verificado
+4      | scripts/verify-dist-og.mjs (advertencia en español si es SOF2),     | Corregido y verificado
+       | src/utils/tournamentUtils.test.ts (prueba de SOF0 y aviso SOF2)     |
+5      | Verificación de dist/index.html tras `env -u VITE_SITE_URL bun run build` | Corregido y verificado
+
+2. DIMENSIONES, PESO Y TIPO REALES DE LA IMAGEN
+--------------------------------------------------------------------------------
+- Ruta final: `public/img/og-convocatoria-v3.jpg` (y `dist/img/og-convocatoria-v3.jpg`)
+- Dimensiones reales: 1200 × 630 px
+- Peso real: 173,928 bytes (169.85 KB, por debajo del límite de 300 KB)
+- Tipo JPEG real: Baseline no progresivo — marcador `SOF0` (`0xC0`), firma `ffd8ffe0`
+  (sin recomprimir ni redimensionar)
+
+3. SALIDA REAL DE `bun run lint`, `bun run test`, `bun run check:wrangler` Y `bun run build`
+--------------------------------------------------------------------------------
+--- bun run lint ---
+$ tsc --noEmit && eslint .
+
+/app/applet/firestore.rules
+  373:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  466:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  473:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+
+✖ 3 problems (0 errors, 3 warnings)
+
+--- bun run test ---
+$ tsx --test src/utils/tournamentUtils.test.ts
+TAP version 13
+1..27
+# tests 27
+# pass 27
+# fail 0
+
+--- bun run check:wrangler ---
+$ node scripts/check-wrangler-config.mjs
+✅ Configuración Wrangler y site.config.json coherentes (name=torneodelpavo2026, siteUrl=https://torneodelpavo2026.clubdongonzalo.workers.dev, assets.directory=./dist, not_found_handling=single-page-application)
+
+--- env -u VITE_SITE_URL bun run build ---
+$ node scripts/generate-seo-files.mjs
+✅ SEO y cabeceras generados para https://torneodelpavo2026.clubdongonzalo.workers.dev (public/_headers, robots.txt, sitemap.xml)
+$ vite build && node scripts/verify-dist-og.mjs
+✓ built in 2.33s
+✅ Tarjeta OG verificada: https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg (1200×630 JPEG baseline (SOF0), 169.85 KB)
+
+4. LÍNEAS `og:image` Y `twitter:image` EN `dist/index.html`
+--------------------------------------------------------------------------------
+    <meta
+      property="og:image"
+      content="https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"
+    />
+    <meta
+      property="og:image:secure_url"
+      content="https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"
+    />
+    <meta
+      name="twitter:image"
+      content="https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"
+    />
+    (Y en JSON-LD `#sports-event-jsonld`: `"image": ["https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"]`).
+
+5. LO QUE NO SE PUDO VERIFICAR
+--------------------------------------------------------------------------------
+- Vista previa real de la tarjeta al compartir en WhatsApp, Facebook, Instagram
+  y X (requiere que la nueva compilación esté publicada en Cloudflare Workers y
+  refrescada en Sharing Debugger / WhatsApp).

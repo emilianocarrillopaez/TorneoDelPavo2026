@@ -282,7 +282,7 @@ export function TournamentApp() {
         '@type': 'Organization',
         name: config.club || 'Club de Ajedrez Don Gonzalo',
       },
-      image: [`${origin}/img/cartel-2026-og.jpg`],
+      image: [`${origin}/img/og-convocatoria-v3.jpg`],
       offers: {
         '@type': 'Offer',
         price: String(config.costo || 200),

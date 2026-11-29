@@ -1,0 +1,115 @@
+================================================================================
+REPORTE: ALINEAR LA URL REAL DEL SITIO Y EL NOMBRE DEL WORKER
+Torneo del Pavo 2026 — Club de Ajedrez Don Gonzalo
+================================================================================
+
+1. TABLA DE CAMBIOS (1–5)
+--------------------------------------------------------------------------------
+Cambio | Archivos creados / modificados                                      | Estado
+-------+-------------------------------------------------------------------+-----------------------
+1      | site.config.json, scripts/site-config.mjs,                        | Corregido y verificado
+       | scripts/check-wrangler-config.mjs                                 |
+2      | scripts/check-wrangler-config.mjs, scripts/site-config.mjs,       | Corregido y verificado
+       | src/utils/tournamentUtils.test.ts                                 |
+3      | .env.example, .github/workflows/ci.yml, README.md,                | Corregido y verificado
+       | scripts/site-config.mjs, scripts/check-wrangler-config.mjs,       |
+       | src/utils/tournamentUtils.test.ts, docs/DESPLIEGUE-CLOUDFLARE.md, |
+       | docs/GUIA-ADMIN.md, docs/LANZAMIENTO-CHECKLIST.md,                |
+       | docs/PASOS-MANUALES.md, docs/PRUEBA-DE-HUMO.md,                   |
+       | docs/RUNBOOK-INCIDENTES.md                                        |
+4      | docs/PASOS-MANUALES.md, docs/DESPLIEGUE-CLOUDFLARE.md             | Corregido y verificado
+5      | Verificación sobre dist/index.html y dist/sitemap.xml             | Corregido y verificado
+
+Nota sobre `wrangler.jsonc`:
+- Se respetó la regla 3 ("No modifiques wrangler.jsonc: su name ya es el correcto").
+- Sigue intacto con `"name": "torneodelpavo2026"` (conservando únicamente su
+  comentario inline `// ← antes: "torneo-del-pavo-2-0"` en la línea 2).
+- No se modificó ningún reporte histórico `docs/*_REPORTE.txt`.
+
+2. ARCHIVOS DONDE SE CORRIGIERON CADENAS VIEJAS
+--------------------------------------------------------------------------------
+- `site.config.json` (agregado `"workerName": "torneodelpavo2026"`, conservando
+  exacto `"siteUrl": "https://torneodelpavo2026.clubdongonzalo.workers.dev"`)
+- `scripts/site-config.mjs` (lectura de `siteUrl` y `workerName`, coherencia,
+  bloqueo genérico `*.pages.dev` sin cadena heredada fija)
+- `scripts/check-wrangler-config.mjs` (lectura desde `site.config.json` sin
+  nombre de Worker hardcodeado + validación de coherencia)
+- `src/utils/tournamentUtils.test.ts` (lectura dinámica de `site.config.json`,
+  eliminación de cadenas viejas y pruebas de coherencia incluyendo el caso de
+  `siteUrl` con otro nombre de Worker)
+- `.github/workflows/ci.yml`
+- `.env.example`
+- `README.md`
+- `docs/DESPLIEGUE-CLOUDFLARE.md`
+- `docs/GUIA-ADMIN.md`
+- `docs/LANZAMIENTO-CHECKLIST.md`
+- `docs/PASOS-MANUALES.md`
+- `docs/PRUEBA-DE-HUMO.md`
+- `docs/RUNBOOK-INCIDENTES.md`
+
+3. SALIDA REAL DE `bun run lint`, `bun run test`, `bun run check:wrangler` Y `bun run build`
+--------------------------------------------------------------------------------
+--- bun run lint ---
+$ tsc --noEmit && eslint .
+
+/app/applet/firestore.rules
+  373:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  466:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  473:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+
+✖ 3 problems (0 errors, 3 warnings)
+
+--- bun run test ---
+$ tsx --test src/utils/tournamentUtils.test.ts
+TAP version 13
+1..27
+# tests 27
+# pass 27
+# fail 0
+
+--- bun run check:wrangler ---
+$ node scripts/check-wrangler-config.mjs
+✅ Configuración Wrangler y site.config.json coherentes (name=torneodelpavo2026, siteUrl=https://torneodelpavo2026.clubdongonzalo.workers.dev, assets.directory=./dist, not_found_handling=single-page-application)
+
+--- env -u VITE_SITE_URL bun run build ---
+$ node scripts/generate-seo-files.mjs
+✅ SEO y cabeceras generados para https://torneodelpavo2026.clubdongonzalo.workers.dev (public/_headers, robots.txt, sitemap.xml)
+$ vite build && node scripts/verify-dist-og.mjs
+✓ built in 2.33s
+✅ Tarjeta OG verificada: https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg (1200×630 JPEG baseline (SOF0), 169.85 KB)
+
+4. LÍNEAS VERIFICADAS EN `dist/index.html` Y `dist/sitemap.xml`
+--------------------------------------------------------------------------------
+- `canonical` (`dist/index.html` líneas 12-15):
+  <link
+    rel="canonical"
+    href="https://torneodelpavo2026.clubdongonzalo.workers.dev/"
+  />
+- `og:url` (`dist/index.html` líneas 26-29):
+  <meta
+    property="og:url"
+    content="https://torneodelpavo2026.clubdongonzalo.workers.dev/"
+  />
+- `og:image` (`dist/index.html` líneas 35-38):
+  <meta
+    property="og:image"
+    content="https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"
+  />
+- `twitter:image` (`dist/index.html` líneas 58-61):
+  <meta
+    name="twitter:image"
+    content="https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v3.jpg"
+  />
+- `dist/sitemap.xml` (líneas 1-4):
+  <?xml version="1.0" encoding="UTF-8"?>
+  <urlset xmlns="http://www.sitemaps.com/schemas/sitemap/0.9">
+    <url>
+      <loc>https://torneodelpavo2026.clubdongonzalo.workers.dev/</loc>
+
+5. LO QUE NO SE PUDO VERIFICAR
+--------------------------------------------------------------------------------
+- Despliegue real en Cloudflare Workers (`npx wrangler deploy`) ni ejecución en
+  GitHub Actions.
+- Acceso real al dominio `torneodelpavo2026.clubdongonzalo.workers.dev` tras
+  actualizar Firebase Auth (*Authorized domains*), reCAPTCHA Enterprise y
+  restricción HTTP de la API Key Web.

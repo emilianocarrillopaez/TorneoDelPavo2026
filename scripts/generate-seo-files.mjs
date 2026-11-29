@@ -3,6 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { generateHeadersFileContent } from './security-headers.mjs';
 import { resolveSiteUrl } from './site-config.mjs';
+import { assertValidOgImage, OG_IMAGE_REL_PATH } from './verify-dist-og.mjs';
 
 export { resolveSiteUrl };
 
@@ -46,7 +47,11 @@ export function assertNoForbiddenPublicFiles(publicDir) {
   }
 }
 
-export function generateSeoAndHeaderFiles({ strict = true, publicDir: customPublicDir = '' } = {}) {
+export function generateSeoAndHeaderFiles({
+  strict = true,
+  publicDir: customPublicDir = '',
+  validateOgImage = !customPublicDir,
+} = {}) {
   const publicDir = customPublicDir || path.resolve(process.cwd(), 'public');
   if (!fs.existsSync(publicDir)) {
     fs.mkdirSync(publicDir, { recursive: true });
@@ -54,6 +59,10 @@ export function generateSeoAndHeaderFiles({ strict = true, publicDir: customPubl
 
   // Bloquear archivos o carpetas internas dentro de public/ antes de generar dist/
   assertNoForbiddenPublicFiles(publicDir);
+
+  if (validateOgImage) {
+    assertValidOgImage(path.join(publicDir, OG_IMAGE_REL_PATH));
+  }
 
   // Verificar restricción SPA de Cloudflare Pages (5.3.1-3)
   const forbidden404 = path.join(publicDir, '404.html');

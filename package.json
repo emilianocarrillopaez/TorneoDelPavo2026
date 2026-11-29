@@ -7,7 +7,7 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "dev:emulator": "VITE_USE_FIRESTORE_EMULATOR=true VITE_APP_ENV=staging vite --port=3000 --host=0.0.0.0",
     "prebuild": "node scripts/generate-seo-files.mjs",
-    "build": "vite build",
+    "build": "vite build && node scripts/verify-dist-og.mjs",
     "preview": "vite preview --port=3000 --host=0.0.0.0",
     "start": "vite preview --port=3000 --host=0.0.0.0",
     "clean": "rm -rf dist public/_headers",

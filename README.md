@@ -98,7 +98,7 @@ bun audit --audit-level=high
 - `src/hooks/`: `useRegistrationForm`, `useParticipants`, `useFocusTrap`.
 - `src/services/tournamentService.ts`: acceso a Firestore, caché en sesión del padrón público y operaciones admin en lotes fragmentados.
 - `src/utils/`: validadores puros, cortes de edad dinámicos, magia binaria de comprobantes y exportación segura (`exceljs`, `jspdf`).
-- `site.config.json`: URL pública oficial del sitio (`https://torneo-del-pavo-2-0.club-don-gonzalo.workers.dev`). La variable `VITE_SITE_URL` es **opcional** (solo sobrescribe este archivo); si algún día cambia la URL, edita `site.config.json` y haz commit.
+- `site.config.json`: URL pública oficial (`https://torneodelpavo2026.clubdongonzalo.workers.dev`) y `workerName` (`torneodelpavo2026`). No definas `VITE_SITE_URL` en Cloudflare porque sobrescribe este archivo; si algún día cambia la URL, edita `site.config.json` y haz commit.
 - `scripts/site-config.mjs`: resolución compartida de URL pública (`VITE_SITE_URL` opcional → `site.config.json` → error en modo estricto si ambas faltan o son inválidas).
 - `scripts/security-headers.mjs`: **única fuente de verdad** para CSP y cabeceras HTTP (`public/_headers` y `vite preview`).
 - `scripts/generate-seo-files.mjs`: script `prebuild` que genera `public/_headers`, `public/robots.txt` y `public/sitemap.xml` usando `scripts/site-config.mjs`.
@@ -106,3 +106,15 @@ bun audit --audit-level=high
 - `tests/rules/firestore.rules.test.ts`: suite de seguridad (34 vectores `V1–V34`).
 - `tests/e2e/app.spec.ts`: flujos Playwright + `axe-core`.
 - `docs/`: guías operativas para el comité organizador ([ver índice en `docs/PASOS-MANUALES.md`](docs/PASOS-MANUALES.md) y [guía de reportes CI en `docs/REPORTES-CI.md`](docs/REPORTES-CI.md)).
+
+---
+
+## Cómo cambiar la imagen al compartir
+
+1. **Sube la imagen con un nombre nuevo** dentro de `public/img/` (por ejemplo `public/img/og-convocatoria-v4.jpg` al reemplazar la actual `og-convocatoria-v3.jpg`), para que WhatsApp, Facebook y X no reutilicen la vista previa cacheada de la URL anterior. Elimina la imagen OG anterior de `public/img/` si ya no se usa en otro sitio.
+2. **Respeta los límites técnicos:** formato **JPEG o PNG** (en este repositorio el script `scripts/verify-dist-og.mjs` exige **JPEG** por defecto y recomienda formato **baseline / SOF0 no progresivo** para mayor compatibilidad con WhatsApp), dimensiones exactas **1200×630 px** y peso máximo de **300 KB**.
+3. **Actualiza las referencias:** cambia la ruta en `index.html` (`og:image`, `og:image:secure_url`, `twitter:image` y el bloque JSON-LD `SportsEvent`), en `src/App.tsx` (JSON-LD dinámico) y en la constante `OG_IMAGE_REL_PATH` de `scripts/verify-dist-og.mjs` / `.github/workflows/ci.yml`.
+4. **Limpia la caché tras desplegar:**
+   - **Facebook / Meta:** abre el [Sharing Debugger de Facebook](https://developers.facebook.com/tools/debug/), pega la URL pública del sitio y pulsa **Scrape Again**.
+   - **WhatsApp:** envíate el enlace del sitio en un chat de prueba (o espera unos minutos tras actualizar el nombre del archivo) para confirmar que muestra la nueva tarjeta.
+
