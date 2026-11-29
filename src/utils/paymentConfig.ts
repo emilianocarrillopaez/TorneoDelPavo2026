@@ -33,6 +33,17 @@ export function evaluatePaymentConfig(
   const cleanBanco = String(config.banco || '').trim();
   const cleanWhatsapp = String(config.whatsappContacto || '').replace(/\D/g, '');
 
+  const isPendingText = (value: string): boolean => {
+    const lower = value.toLowerCase();
+    return (
+      !lower ||
+      lower.includes('pendiente') ||
+      lower.includes('por confirmar') ||
+      lower.includes('configurar en panel admin') ||
+      lower === 'configurar'
+    );
+  };
+
   const isPlaceholderClabe =
     !cleanClabe ||
     cleanClabe === PLACEHOLDER_PAYMENT_VALUES.CLABE ||
@@ -40,13 +51,10 @@ export function evaluatePaymentConfig(
     !CLABE_18_REGEX.test(cleanClabe);
 
   const isPlaceholderBanco =
-    !cleanBanco ||
-    cleanBanco.toLowerCase().includes('configurar en panel admin');
+    isPendingText(cleanBanco) || cleanBanco === PLACEHOLDER_PAYMENT_VALUES.BANCO;
 
   const isPlaceholderTitular =
-    !cleanTitular ||
-    cleanTitular === PLACEHOLDER_PAYMENT_VALUES.TITULAR ||
-    cleanTitular.toLowerCase().includes('configurar en panel admin');
+    isPendingText(cleanTitular) || cleanTitular === PLACEHOLDER_PAYMENT_VALUES.TITULAR;
 
   const isPlaceholderWhatsapp =
     !cleanWhatsapp ||
@@ -57,7 +65,7 @@ export function evaluatePaymentConfig(
   const missingFields: string[] = [];
   if (isPlaceholderClabe) missingFields.push('CLABE interbancaria (18 dígitos)');
   if (isPlaceholderBanco) missingFields.push('Banco');
-  if (isPlaceholderTitular) missingFields.push('Titular de la cuenta');
+  if (isPlaceholderTitular) missingFields.push('Beneficiario / Titular de la cuenta');
   if (isPlaceholderWhatsapp) missingFields.push('WhatsApp de contacto (10 dígitos)');
 
   return {

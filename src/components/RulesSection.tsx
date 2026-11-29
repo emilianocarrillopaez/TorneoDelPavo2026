@@ -8,7 +8,7 @@ interface RulesSectionProps {
 
 export const RulesSection: React.FC<RulesSectionProps> = ({ config: _config }) => {
   const tieBreakers = [
-    { rank: '1°', name: 'Puntos Acumulados', desc: 'Suma total de puntos obtenidos en las 5 rondas (1 pt victoria, 0.5 pt tablas).' },
+    { rank: '1°', name: 'Puntos Acumulados', desc: 'Suma total de puntos obtenidos en las rondas disputadas (1 pt victoria, 0.5 pt tablas).' },
     { rank: '2°', name: 'Bucholtz Total', desc: 'Suma de los puntos obtenidos por todos los rivales enfrentados.' },
     { rank: '3°', name: 'Bucholtz Mediano', desc: 'Bucholtz excluyendo el mejor y el peor resultado de los oponentes.' },
     { rank: '4°', name: 'Resultado Particular', desc: 'Resultado del enfrentamiento directo individual entre los empatados.' },
@@ -40,10 +40,12 @@ export const RulesSection: React.FC<RulesSectionProps> = ({ config: _config }) =
                 <div className="w-10 h-10 rounded-xl bg-amber-400/20 text-amber-300 flex items-center justify-center">
                   <Users size={22} />
                 </div>
-                <h3 className="font-festive text-xl text-yellow-300">Sistema Suizo a 5 Rondas</h3>
+                <h3 className="font-festive text-xl text-yellow-300">
+                  Sistema Suizo a 5 Rondas o Más
+                </h3>
               </div>
               <p className="text-emerald-100 text-sm leading-relaxed mb-3">
-                Se jugará bajo el Sistema Suizo oficial a 5 rondas, emparejando jugadores con puntuaciones similares en cada fase (ajustable según el total de inscritos). Nadie queda eliminado; todos juegan las 5 partidas.
+                Se jugará bajo el Sistema Suizo oficial a 5 rondas o más (1 ronda adicional conforme al número de participantes), emparejando jugadores con puntuaciones similares en cada fase. Nadie queda eliminado; todos juegan todas las rondas.
               </p>
               <div className="inline-flex items-center gap-2 text-xs text-amber-300 bg-emerald-950 px-3 py-1.5 rounded-lg border border-emerald-800 font-semibold">
                 <span>♟️ Emparejamientos computarizados oficiales</span>

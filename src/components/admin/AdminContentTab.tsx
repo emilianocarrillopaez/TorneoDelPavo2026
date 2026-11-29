@@ -5,6 +5,8 @@ import {
   restoreDefaultConfigAndSponsors,
 } from '../../services/tournamentService';
 import { safeHttpUrl, deriveAgeCutoffs } from '../../utils/tournamentUtils';
+import { evaluatePaymentConfig } from '../../utils/paymentConfig';
+import { PLACEHOLDER_PAYMENT_VALUES } from '../../constants/tournament';
 import { AdminConfirmDialog } from './AdminParticipantModals';
 import {
   Save,
@@ -15,6 +17,8 @@ import {
   ToggleLeft,
   ToggleRight,
   RotateCcw,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface AdminContentTabProps {
@@ -43,6 +47,7 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
   }, [showRestoreConfirm, onModalOpenChange]);
 
   const cutoffs = deriveAgeCutoffs(form.fechaIso);
+  const paymentStatus = evaluatePaymentConfig(form);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,12 +58,12 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
     }
 
     if (form.fechaLimiteIso && Number.isNaN(Date.parse(form.fechaLimiteIso))) {
-      onNotify('El formato de fecha límite ISO no es válido (ej. 2026-12-19T15:30:00-06:00).', 'error');
+      onNotify('El formato de fecha límite ISO no es válido (ej. 2026-12-19T15:00:00-06:00).', 'error');
       return;
     }
 
     if (form.fechaIso && Number.isNaN(Date.parse(form.fechaIso))) {
-      onNotify('El formato de fecha del evento ISO no es válido (ej. 2026-12-19T16:30:00-06:00).', 'error');
+      onNotify('El formato de fecha del evento ISO no es válido (ej. 2026-12-19T16:00:00-06:00).', 'error');
       return;
     }
 
@@ -192,9 +197,9 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
               <input
                 id="cfg-fechaIso"
                 type="text"
-                value={form.fechaIso || '2026-12-19T16:30:00-06:00'}
+                value={form.fechaIso || '2026-12-19T16:00:00-06:00'}
                 onChange={(e) => setForm({ ...form, fechaIso: e.target.value })}
-                placeholder="2026-12-19T16:30:00-06:00"
+                placeholder="2026-12-19T16:00:00-06:00"
                 className="w-full bg-emerald-950 border border-amber-400/50 rounded-xl px-3 py-2 text-amber-200 font-mono"
               />
             </div>
@@ -248,7 +253,7 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 />
               </div>
             </div>
-            <div className="sm:col-span-2">
+            <div>
               <label htmlFor="cfg-lugar" className="text-emerald-300 font-bold block mb-1">
                 Lugar / Sede
               </label>
@@ -257,6 +262,19 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 type="text"
                 value={form.lugar}
                 onChange={(e) => setForm({ ...form, lugar: e.target.value })}
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="cfg-referencia" className="text-emerald-300 font-bold block mb-1">
+                Referencia de ubicación
+              </label>
+              <input
+                id="cfg-referencia"
+                type="text"
+                value={form.referencia}
+                onChange={(e) => setForm({ ...form, referencia: e.target.value })}
+                placeholder="Frente a la Placita de Constitución"
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               />
             </div>
@@ -295,9 +313,9 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
               <input
                 id="cfg-fechaLimiteIso"
                 type="text"
-                value={form.fechaLimiteIso || '2026-12-19T15:30:00-06:00'}
+                value={form.fechaLimiteIso || '2026-12-19T15:00:00-06:00'}
                 onChange={(e) => setForm({ ...form, fechaLimiteIso: e.target.value })}
-                placeholder="2026-12-19T15:30:00-06:00"
+                placeholder="2026-12-19T15:00:00-06:00"
                 className="w-full bg-emerald-950 border border-amber-400/50 rounded-xl px-3 py-2 text-amber-200 font-mono"
               />
             </div>
@@ -331,10 +349,46 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
 
         {/* Bank Details */}
         <div className="bg-[#092b1a] border border-emerald-800 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2 text-yellow-300 font-festive text-lg border-b border-emerald-800/80 pb-2">
-            <CreditCard size={18} className="text-amber-400" aria-hidden="true" />
-            <span>Datos Bancarios de Inscripción</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/80 pb-3">
+            <div className="flex items-center gap-2 text-yellow-300 font-festive text-lg">
+              <CreditCard size={18} className="text-amber-400" aria-hidden="true" />
+              <span>Datos Bancarios y Beneficiario de la Cuenta</span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {paymentStatus.isComplete ? (
+                <span className="inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 px-3 py-1 rounded-xl font-bold text-[11px]">
+                  <CheckCircle2 size={13} aria-hidden="true" />
+                  <span>Configurados · Registro habilitado</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 bg-amber-500/20 text-amber-200 border border-amber-400/50 px-3 py-1 rounded-xl font-bold text-[11px]">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span>Pendientes de configurar</span>
+                </span>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    banco: PLACEHOLDER_PAYMENT_VALUES.BANCO,
+                    titular: PLACEHOLDER_PAYMENT_VALUES.TITULAR,
+                    clabe: PLACEHOLDER_PAYMENT_VALUES.CLABE,
+                  }))
+                }
+                className="inline-flex items-center gap-1 bg-emerald-950 hover:bg-emerald-900 text-amber-200 border border-emerald-700 px-2.5 py-1 rounded-xl text-[11px] font-bold cursor-pointer"
+              >
+                <span>Marcar como pendientes</span>
+              </button>
+            </div>
           </div>
+
+          <p className="text-[11px] text-emerald-200 leading-relaxed">
+            Captura aquí el banco, el nombre completo del beneficiario / titular de la cuenta y la CLABE de 18 dígitos. Mientras permanezcan como pendientes, el formulario público bloqueará nuevos envíos hasta que se guarden los datos reales.
+          </p>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="cfg-banco" className="text-emerald-300 font-bold block mb-1">
@@ -345,18 +399,20 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 type="text"
                 value={form.banco}
                 onChange={(e) => setForm({ ...form, banco: e.target.value })}
+                placeholder="Ej. BBVA / Banorte / Nu"
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               />
             </div>
             <div>
               <label htmlFor="cfg-titular" className="text-emerald-300 font-bold block mb-1">
-                Titular
+                Beneficiario / Titular de la cuenta
               </label>
               <input
                 id="cfg-titular"
                 type="text"
                 value={form.titular}
                 onChange={(e) => setForm({ ...form, titular: e.target.value })}
+                placeholder="Nombre del beneficiario de la cuenta"
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               />
             </div>
@@ -371,6 +427,7 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 maxLength={18}
                 value={form.clabe}
                 onChange={(e) => setForm({ ...form, clabe: e.target.value.replace(/\D/g, '') })}
+                placeholder="000000000000000000"
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-amber-200 font-mono"
               />
             </div>

@@ -18,7 +18,7 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   const safeWhatsappHref = formatWhatsAppUrl(
     config.whatsappContacto,
-    `Hola, tengo una pregunta sobre el ${config.titulo || 'Torneo del Pavo 2.0'} de ajedrez en Durango.`
+    `Hola, tengo una pregunta sobre el ${config.titulo || 'Torneo del Pavo 2026'} de ajedrez en Durango.`
   );
 
   return (
@@ -36,7 +36,7 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
               <div>
                 <h3 className="font-festive text-xl text-yellow-300 tracking-wide">
-                  {config.titulo || 'TORNEO DEL PAVO 2.0'}
+                  {config.titulo || 'TORNEO DEL PAVO 2026'}
                 </h3>
                 <span className="text-xs text-emerald-400 font-semibold block">
                   {config.club}
@@ -65,21 +65,17 @@ export const Footer: React.FC<FooterProps> = ({
                   Inicio & Presentación
                 </a>
               </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onViewParticipants) {
-                      onViewParticipants();
-                    } else {
-                      window.location.href = '/participantes';
-                    }
-                  }}
-                  className="text-amber-300 font-bold hover:text-yellow-200 transition-colors cursor-pointer text-left"
-                >
-                  Lista de Participantes
-                </button>
-              </li>
+              {onViewParticipants && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={onViewParticipants}
+                    className="text-amber-300 font-bold hover:text-yellow-200 transition-colors cursor-pointer text-left"
+                  >
+                    Lista de Participantes
+                  </button>
+                </li>
+              )}
               <li>
                 <a href="#info" className="hover:text-amber-300 transition-colors">
                   Sede y Horarios

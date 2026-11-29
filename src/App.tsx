@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ChristmasDecorations } from './components/ChristmasDecorations';
 import { TopRibbon } from './components/TopRibbon';
 import { Navbar } from './components/Navbar';
@@ -28,7 +28,7 @@ import {
   fetchPublicParticipantsCount,
 } from './services/tournamentService';
 import { testConnection } from './lib/firebase';
-import { AlertCircle, Loader2, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2, Lock, Shield, X } from 'lucide-react';
 
 // Carga diferida del panel administrativo (incluye jsPDF y ExcelJS bajo demanda)
 const AdminPanel = lazy(() =>
@@ -111,6 +111,7 @@ function readInitialRouteState(): {
 }
 
 export function TournamentApp() {
+  const { isAdmin, loading: authLoading } = useAuth();
   const [initialRoute] = useState(readInitialRouteState);
   const [config, setConfig] = useState<TournamentConfig>(DEFAULT_CONFIG);
   const [sponsors, setSponsors] = useState<Sponsor[]>(INITIAL_SPONSORS);
@@ -261,7 +262,7 @@ export function TournamentApp() {
     const ldJson = {
       '@context': 'https://schema.org',
       '@type': 'SportsEvent',
-      name: `${config.titulo || 'Torneo del Pavo 2.0'} · ${config.club || 'Club de Ajedrez Don Gonzalo'}`,
+      name: `${config.titulo || 'Torneo del Pavo 2026'} · ${config.club || 'Club de Ajedrez Don Gonzalo'}`,
       startDate: config.fechaIso || DEFAULT_CONFIG.fechaIso,
       eventStatus: 'https://schema.org/EventScheduled',
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
@@ -344,7 +345,7 @@ export function TournamentApp() {
 
       <Navbar
         onOpenAdmin={handleOpenAdmin}
-        onViewParticipants={handleViewParticipants}
+        onViewParticipants={isAdmin ? handleViewParticipants : undefined}
         onGoHome={handleGoHome}
         currentView={currentView}
         placesLeft={placesLeft}
@@ -374,25 +375,66 @@ export function TournamentApp() {
 
       <main className="flex-1">
         {currentView === 'participantes' ? (
-          <ParticipantsPage
-            config={config}
-            onBack={handleGoHome}
-            onRegisterClick={() => {
-              handleGoHome();
-              window.setTimeout(() => {
-                const reg = document.querySelector('#registro');
-                if (reg) reg.scrollIntoView({ behavior: 'smooth' });
-              }, 200);
-            }}
-            onOpenAdmin={handleOpenAdmin}
-          />
+          authLoading ? (
+            <section className="py-24 px-4 text-center text-emerald-200">
+              <Loader2 size={32} className="animate-spin text-amber-400 mx-auto mb-3" />
+              <p className="text-sm">Verificando permisos de acceso...</p>
+            </section>
+          ) : isAdmin ? (
+            <ParticipantsPage
+              config={config}
+              onBack={handleGoHome}
+              onRegisterClick={() => {
+                handleGoHome();
+                window.setTimeout(() => {
+                  const reg = document.querySelector('#registro');
+                  if (reg) reg.scrollIntoView({ behavior: 'smooth' });
+                }, 200);
+              }}
+              onOpenAdmin={handleOpenAdmin}
+            />
+          ) : (
+            <section className="py-16 sm:py-24 px-4 max-w-2xl mx-auto">
+              <div className="bg-emerald-950/85 border border-amber-400/50 rounded-2xl p-8 text-center shadow-2xl space-y-5">
+                <div className="w-14 h-14 mx-auto rounded-full bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-300">
+                  <Lock size={26} />
+                </div>
+                <div className="space-y-2">
+                  <h1 className="font-festive text-2xl sm:text-3xl font-bold text-yellow-300">
+                    Lista de Participantes Privada
+                  </h1>
+                  <p className="text-sm text-emerald-100/90 leading-relaxed">
+                    Para proteger la privacidad de las y los jugadores, el listado de inscritos con nombres completos es visible únicamente para administradores y organizadores autorizados.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={handleOpenAdmin}
+                    className="inline-flex items-center gap-2 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold text-sm px-5 py-2.5 rounded-xl transition cursor-pointer"
+                  >
+                    <Shield size={16} />
+                    Ingresar como Administrador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleGoHome}
+                    className="inline-flex items-center gap-2 bg-emerald-900/80 hover:bg-emerald-800 text-emerald-100 border border-emerald-700/70 font-semibold text-sm px-5 py-2.5 rounded-xl transition cursor-pointer"
+                  >
+                    <ArrowLeft size={16} />
+                    Volver al inicio
+                  </button>
+                </div>
+              </div>
+            </section>
+          )
         ) : (
           <>
             <Hero
               config={config}
               totalRegistered={totalRegistered}
               isCountLoading={isCountLoading}
-              onViewParticipants={handleViewParticipants}
+              onViewParticipants={isAdmin ? handleViewParticipants : undefined}
             />
 
             <InfoSection
@@ -431,7 +473,7 @@ export function TournamentApp() {
         config={config}
         onOpenAdmin={handleOpenAdmin}
         onOpenPrivacy={() => setShowPrivacyModal(true)}
-        onViewParticipants={handleViewParticipants}
+        onViewParticipants={isAdmin ? handleViewParticipants : undefined}
       />
 
       {showPrivacyModal && (

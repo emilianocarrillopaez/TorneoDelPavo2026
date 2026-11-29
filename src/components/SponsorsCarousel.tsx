@@ -222,7 +222,7 @@ export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors }) 
               Aliados Comerciales en Actualización
             </h3>
             <p className="text-xs sm:text-sm text-emerald-200">
-              Muy pronto publicaremos aquí la galería interactiva de patrocinadores del Torneo del Pavo 2.0.
+              Muy pronto publicaremos aquí la galería interactiva de patrocinadores del Torneo del Pavo 2026.
             </p>
           </div>
         ) : (
@@ -342,7 +342,7 @@ export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors }) 
                             </a>
                           ) : (
                             <p className="text-xs sm:text-sm text-emerald-200 font-medium">
-                              Orgulloso aliado del Torneo del Pavo 2.0 · Durango, Dgo.
+                              Orgulloso aliado del Torneo del Pavo 2026 · Durango, Dgo.
                             </p>
                           );
                         })()}

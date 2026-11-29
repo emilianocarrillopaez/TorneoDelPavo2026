@@ -20,7 +20,7 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
   const cutoffs = deriveAgeCutoffs(config.fechaIso);
   const whatsappUrl = formatWhatsAppUrl(
     config.whatsappContacto,
-    `Hola, quiero ejercer mis derechos ARCO respecto a mis datos personales en el ${config.titulo || 'Torneo del Pavo 2.0'}.`
+    `Hola, quiero ejercer mis derechos ARCO respecto a mis datos personales en el ${config.titulo || 'Torneo del Pavo 2026'}.`
   );
 
   return (
@@ -79,7 +79,7 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
             <p>
               El <strong>{config.club || 'Club de Ajedrez Don Gonzalo'}</strong>, con sede de actividades en{' '}
               {config.lugar}, es responsable del uso y protección de tus datos personales recabados con motivo del{' '}
-              <strong>{config.titulo || 'Torneo del Pavo 2.0'}</strong> (evento del{' '}
+              <strong>{config.titulo || 'Torneo del Pavo 2026'}</strong> (evento del{' '}
               {cutoffs.eventDateSpanish}).
             </p>
           </section>
@@ -98,14 +98,14 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
               <li>Gestionar tu inscripción o lugar en lista de espera, folio de registro y validación de cuota de recuperación.</li>
               <li>Asignar correctamente la categoría de juego y premios especiales.</li>
               <li>Enviar avisos operativos, emparejamientos o aclaraciones sobre tu participación.</li>
-              <li>Publicar el padrón deportivo limitado (folio, nombre con apellidos abreviados, categoría, rango de edad, distinciones y estatus de pago).</li>
+              <li>Integrar el listado de participantes y emparejamientos con nombres completos sin abreviar, visible únicamente para administradores y organizadores del torneo.</li>
             </ul>
           </section>
 
           <section>
             <h4 className="font-bold text-amber-300">4. Confidencialidad y transferencia de datos</h4>
             <p>
-              Tus datos de contacto (correo y WhatsApp), fecha de nacimiento exacta, nombre de tutor y comprobantes de pago <strong>no se venden ni transfieren a terceros</strong> y permanecen en colecciones restringidas visibles únicamente para los administradores autorizados del torneo. Para menores de 18 años no se publica su edad exacta en el padrón público.
+              Tus datos personales, de contacto (correo y WhatsApp), nombre de tutor y comprobantes de pago <strong>no se venden ni transfieren a terceros</strong> y permanecen en colecciones restringidas visibles únicamente para los administradores y organizadores autorizados del torneo. El listado de inscritos no se expone al público general.
             </p>
           </section>
 

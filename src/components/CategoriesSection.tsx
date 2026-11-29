@@ -36,17 +36,22 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
     const approximateAge = eventParts.year - year;
 
-    if (approximateAge <= 18) {
+    if (hasRating) {
+      setRecommendation({
+        category: 'Libre',
+        reason:
+          'Por reglamento oficial, las personas que cuenten con Elo FIDE deben inscribirse obligatoriamente en la categoría Libre (sin importar su edad) y no participan en la premiación de Mejor Aficionado.',
+      });
+    } else if (approximateAge <= 18) {
       setRecommendation({
         category: 'Juvenil',
-        reason: `Con aproximadamente ${approximateAge} años calificas directamente para la categoría Juvenil (18 años o menos al ${cutoffs.eventDateSpanish}).`,
+        reason: `Con aproximadamente ${approximateAge} años y sin Elo FIDE calificas directamente para la categoría Juvenil (18 años o menos al ${cutoffs.eventDateSpanish}).`,
       });
     } else {
       setRecommendation({
         category: 'Libre',
-        reason: hasRating
-          ? `Al ser mayor de 18 años y contar con experiencia/rating, compites en la categoría Libre por los $2,500 en efectivo del 1.er lugar y el podio general.`
-          : `Al ser aficionado, compites en la categoría Libre y además calificas para el premio especial a Mejor Aficionado.`,
+        reason:
+          'Al ser mayor de 18 años sin rating oficial, compites en la categoría Libre y además calificas para el premio especial a Mejor Aficionado.',
       });
     }
   };
@@ -108,6 +113,9 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 <div className="pt-1 text-[11px] text-amber-300 font-semibold pl-5">
                   • Premiación a los primeros 3 lugares
                 </div>
+                <div className="text-[11px] text-emerald-200/90 pl-5">
+                  • Regla oficial: jugadores con Elo FIDE deben inscribirse en Categoría Libre.
+                </div>
               </div>
             </div>
 
@@ -163,8 +171,12 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                     <strong className="text-pink-300">Mejor Femenil</strong>.
                   </li>
                   <li>
+                    • <strong className="text-amber-200">Jugadores con Elo FIDE:</strong> deben
+                    inscribirse obligatoriamente en Categoría Libre (de cualquier edad).
+                  </li>
+                  <li>
                     • Premio especial al{' '}
-                    <strong className="text-amber-300">Mejor Aficionado</strong> (sin rating oficial).
+                    <strong className="text-amber-300">Mejor Aficionado</strong> (sin Elo FIDE).
                   </li>
                 </ul>
               </div>

@@ -25,6 +25,7 @@ export interface RegistrationFormState {
   whatsapp: string;
   correo: string;
   categoria: TournamentCategory | '';
+  tieneEloFide: boolean;
   esFemenil: boolean;
   esAficionado: boolean;
   aceptoAviso: boolean;
@@ -41,6 +42,7 @@ const EMPTY_FORM: RegistrationFormState = {
   whatsapp: '',
   correo: '',
   categoria: '',
+  tieneEloFide: false,
   esFemenil: false,
   esAficionado: false,
   aceptoAviso: false,
@@ -60,6 +62,10 @@ function loadSessionDraft(preselected?: TournamentCategory | null): Registration
     const raw = window.sessionStorage.getItem(SESSION_DRAFT_STORAGE_KEY);
     if (!raw) return { ...EMPTY_FORM, categoria: preselected || '' };
     const parsed = JSON.parse(raw) as Partial<RegistrationFormState>;
+    const hasEloFide = Boolean(parsed.tieneEloFide);
+    const parsedCategory =
+      parsed.categoria === 'Juvenil' || parsed.categoria === 'Libre' ? parsed.categoria : '';
+    const resolvedCategory = hasEloFide ? 'Libre' : preselected || parsedCategory;
     return {
       ...EMPTY_FORM,
       paterno: String(parsed.paterno || ''),
@@ -68,9 +74,10 @@ function loadSessionDraft(preselected?: TournamentCategory | null): Registration
       fechaNacimiento: String(parsed.fechaNacimiento || ''),
       whatsapp: String(parsed.whatsapp || ''),
       correo: String(parsed.correo || ''),
-      categoria: preselected || (parsed.categoria === 'Juvenil' || parsed.categoria === 'Libre' ? parsed.categoria : ''),
+      categoria: resolvedCategory,
+      tieneEloFide: hasEloFide,
       esFemenil: Boolean(parsed.esFemenil),
-      esAficionado: Boolean(parsed.esAficionado),
+      esAficionado: hasEloFide ? false : Boolean(parsed.esAficionado),
       nombreTutor: String(parsed.nombreTutor || ''),
     };
   } catch {
@@ -113,7 +120,10 @@ export function useRegistrationForm(options: {
   if (preselectedCategory !== prevPreselected) {
     setPrevPreselected(preselectedCategory);
     if (preselectedCategory) {
-      setFormData((prev) => ({ ...prev, categoria: preselectedCategory }));
+      setFormData((prev) => ({
+        ...prev,
+        categoria: prev.tieneEloFide ? 'Libre' : preselectedCategory,
+      }));
     }
   }
 
@@ -216,6 +226,7 @@ export function useRegistrationForm(options: {
         whatsapp: formData.whatsapp,
         correo: formData.correo,
         categoria: formData.categoria,
+        tieneEloFide: formData.tieneEloFide,
         hasReceipt: Boolean(receiptFile),
         aceptoAviso: formData.aceptoAviso,
         consentimientoTutor: formData.consentimientoTutor,
@@ -299,7 +310,10 @@ export function useRegistrationForm(options: {
             correo: cleanEmail,
             categoria: formData.categoria as TournamentCategory,
             esFemenil: formData.esFemenil,
-            esAficionado: formData.categoria === 'Libre' ? formData.esAficionado : false,
+            esAficionado:
+              formData.categoria === 'Libre' && !formData.tieneEloFide
+                ? formData.esAficionado
+                : false,
             aceptoAviso: true,
             aceptoAvisoVersion: PRIVACY_NOTICE_VERSION,
             fechaConsentimiento: consentTime,
@@ -327,7 +341,10 @@ export function useRegistrationForm(options: {
             correo: cleanEmail,
             categoria: formData.categoria as TournamentCategory,
             esFemenil: formData.esFemenil,
-            esAficionado: formData.categoria === 'Libre' ? formData.esAficionado : false,
+            esAficionado:
+              formData.categoria === 'Libre' && !formData.tieneEloFide
+                ? formData.esAficionado
+                : false,
             aceptoAviso: true,
             aceptoAvisoVersion: PRIVACY_NOTICE_VERSION,
             fechaConsentimiento: consentTime,
@@ -351,7 +368,10 @@ export function useRegistrationForm(options: {
           correo: cleanEmail,
           categoria: formData.categoria as TournamentCategory,
           esFemenil: formData.esFemenil,
-          esAficionado: formData.categoria === 'Libre' ? formData.esAficionado : false,
+          esAficionado:
+            formData.categoria === 'Libre' && !formData.tieneEloFide
+              ? formData.esAficionado
+              : false,
           estatusPago: 'pendiente',
           fechaRegistro: consentTime,
           tieneRecibo: true,

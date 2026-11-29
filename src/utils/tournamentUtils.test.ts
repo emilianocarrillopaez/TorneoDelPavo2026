@@ -23,6 +23,10 @@ import {
   findPossibleDuplicates,
   buildParticipantNames,
   PARTICIPANT_FULL_NAME_REGEX,
+  normalizeTournamentConfig,
+  buildGoogleCalendarUrl,
+  buildEventIcsContent,
+  buildEventIcsDataUri,
 } from './tournamentUtils';
 import {
   generateHeadersFileContent,
@@ -41,7 +45,7 @@ import { classifyAndFormatError } from './errorMessages';
 import { DEFAULT_CONFIG, Participant, PublicParticipant } from '../types/tournament';
 
 test('computeCountdown calculates exact remaining days, hours, minutes, and seconds', () => {
-  const target = '2026-12-19T16:30:00-06:00';
+  const target = '2026-12-19T16:00:00-06:00';
   const targetMs = Date.parse(target);
   const diffMs = ((2 * 86400) + (5 * 3600) + (14 * 60) + 33) * 1000;
   const res = computeCountdown(target, targetMs - diffMs);
@@ -54,7 +58,7 @@ test('computeCountdown calculates exact remaining days, hours, minutes, and seco
 });
 
 test('computeCountdown handles elapsed event dates and invalid dates safely', () => {
-  const target = '2026-12-19T16:30:00-06:00';
+  const target = '2026-12-19T16:00:00-06:00';
   const res = computeCountdown(target, Date.parse(target) + 60_000);
 
   assert.equal(res.isStarted, true);
@@ -78,27 +82,27 @@ test('shuffleArray preserves all items without mutating original array', () => {
 
 test('calculateAgeAtTournament handles exact birthday boundaries and leap year Feb 29', () => {
   // Torneo el 2026-12-19
-  assert.equal(calculateAgeAtTournament('2008-12-19', '2026-12-19T16:30:00-06:00'), 18); // Cumple el día del torneo
-  assert.equal(calculateAgeAtTournament('2008-12-18', '2026-12-19T16:30:00-06:00'), 18); // Un día antes
-  assert.equal(calculateAgeAtTournament('2008-12-20', '2026-12-19T16:30:00-06:00'), 17); // Un día después -> menor
+  assert.equal(calculateAgeAtTournament('2008-12-19', '2026-12-19T16:00:00-06:00'), 18); // Cumple el día del torneo
+  assert.equal(calculateAgeAtTournament('2008-12-18', '2026-12-19T16:00:00-06:00'), 18); // Un día antes
+  assert.equal(calculateAgeAtTournament('2008-12-20', '2026-12-19T16:00:00-06:00'), 17); // Un día después -> menor
 
-  assert.equal(calculateAgeAtTournament('2007-12-19', '2026-12-19T16:30:00-06:00'), 19); // Ya tiene 19 -> Libre
-  assert.equal(calculateAgeAtTournament('2007-12-20', '2026-12-19T16:30:00-06:00'), 18); // Todavía 18 -> Juvenil
+  assert.equal(calculateAgeAtTournament('2007-12-19', '2026-12-19T16:00:00-06:00'), 19); // Ya tiene 19 -> Libre
+  assert.equal(calculateAgeAtTournament('2007-12-20', '2026-12-19T16:00:00-06:00'), 18); // Todavía 18 -> Juvenil
 
   // Año bisiesto: nacido el 29 de febrero de 2008
   assert.equal(calculateAgeAtTournament('2008-02-29', '2026-02-28T16:00:00-06:00'), 17);
   assert.equal(calculateAgeAtTournament('2008-02-29', '2026-03-01T16:00:00-06:00'), 18);
-  assert.equal(calculateAgeAtTournament('2026-02-29', '2026-12-19T16:30:00-06:00'), null); // 2026 no es bisiesto
+  assert.equal(calculateAgeAtTournament('2026-02-29', '2026-12-19T16:00:00-06:00'), null); // 2026 no es bisiesto
   assert.equal(calculateAgeAtTournament(''), null);
 });
 
 test('deriveAgeCutoffs derives dynamic legal and Juvenil cutoffs from fechaIso', () => {
-  const cutoffs2026 = deriveAgeCutoffs('2026-12-19T16:30:00-06:00');
+  const cutoffs2026 = deriveAgeCutoffs('2026-12-19T16:00:00-06:00');
   assert.equal(cutoffs2026.fechaCorteMayoriaEdad, '2008-12-19');
   assert.equal(cutoffs2026.fechaCorteJuvenil, '2007-12-19');
   assert.equal(cutoffs2026.juvenilMinBirthYmd, '2007-12-20');
 
-  const cutoffs2027 = deriveAgeCutoffs('2027-12-18T16:30:00-06:00');
+  const cutoffs2027 = deriveAgeCutoffs('2027-12-18T16:00:00-06:00');
   assert.equal(cutoffs2027.fechaCorteMayoriaEdad, '2009-12-18');
   assert.equal(cutoffs2027.fechaCorteJuvenil, '2008-12-18');
   assert.equal(cutoffs2027.juvenilMinBirthYmd, '2008-12-19');
@@ -119,7 +123,7 @@ test('toPublicParticipantPayload omits exact age for minors and keeps only range
       esFemenil: true,
     },
     true,
-    '2026-12-19T16:30:00-06:00'
+    '2026-12-19T16:00:00-06:00'
   );
   assert.equal('edad' in minorPayload, false);
   assert.equal(minorPayload.rangoEdad, 'Juvenil (13–18)');
@@ -139,13 +143,13 @@ test('toPublicParticipantPayload omits exact age for minors and keeps only range
       esFemenil: true,
     },
     true,
-    '2026-12-19T16:30:00-06:00'
+    '2026-12-19T16:00:00-06:00'
   );
   assert.equal(adultPayload.edad, 18);
   assert.equal(adultPayload.rangoEdad, 'Juvenil (13–18)');
 });
 
-test('validateRegistrationInput enforces receipt, privacy notice, age coherence, future dates, and minor tutor consent', () => {
+test('validateRegistrationInput enforces receipt, privacy notice, age coherence, Elo FIDE rule, future dates, and minor tutor consent', () => {
   const missingReceipt = validateRegistrationInput({
     paterno: 'Carrillo',
     materno: 'Páez',
@@ -172,7 +176,7 @@ test('validateRegistrationInput enforces receipt, privacy notice, age coherence,
       hasReceipt: true,
       aceptoAviso: true,
     },
-    '2026-12-19T16:30:00-06:00',
+    '2026-12-19T16:00:00-06:00',
     '2026-11-20'
   );
   assert.ok(futureDate.fechaNacimiento);
@@ -232,11 +236,51 @@ test('validateRegistrationInput enforces receipt, privacy notice, age coherence,
     nombreTutor: 'María Ruiz Pérez',
   });
   assert.deepEqual(validMinor, {});
+
+  const minorWithFideInJuvenil = validateRegistrationInput({
+    paterno: 'López',
+    materno: 'Ruiz',
+    nombre: 'Sofía',
+    fechaNacimiento: '2010-03-12',
+    whatsapp: '6189876543',
+    correo: 'sofia@example.com',
+    categoria: 'Juvenil',
+    tieneEloFide: true,
+    hasReceipt: true,
+    aceptoAviso: true,
+    consentimientoTutor: true,
+    nombreTutor: 'María Ruiz Pérez',
+  });
+  assert.ok(minorWithFideInJuvenil.categoria, 'Players with Elo FIDE must register in Libre');
+
+  const minorWithFideInLibre = validateRegistrationInput({
+    paterno: 'López',
+    materno: 'Ruiz',
+    nombre: 'Sofía',
+    fechaNacimiento: '2010-03-12',
+    whatsapp: '6189876543',
+    correo: 'sofia@example.com',
+    categoria: 'Libre',
+    tieneEloFide: true,
+    hasReceipt: true,
+    aceptoAviso: true,
+    consentimientoTutor: true,
+    nombreTutor: 'María Ruiz Pérez',
+  });
+  assert.deepEqual(minorWithFideInLibre, {});
 });
 
-test('isPlaceholderPaymentConfig detects missing or example payment data reliably', () => {
+test('isPlaceholderPaymentConfig detects missing, pending, or example payment data reliably', () => {
   assert.equal(isPlaceholderPaymentConfig(DEFAULT_CONFIG), true);
   assert.equal(evaluatePaymentConfig(DEFAULT_CONFIG).missingFields.length, 4);
+  assert.ok(
+    evaluatePaymentConfig({
+      clabe: '012190001234567890',
+      banco: 'BBVA',
+      titular: 'Beneficiario pendiente',
+      whatsappContacto: '6181234567',
+    }).missingFields.includes('Beneficiario / Titular de la cuenta')
+  );
 
   const partial = {
     ...DEFAULT_CONFIG,
@@ -254,6 +298,44 @@ test('isPlaceholderPaymentConfig detects missing or example payment data reliabl
     whatsappContacto: '6181234567',
   };
   assert.equal(isPlaceholderPaymentConfig(complete), false);
+});
+
+test('normalizeTournamentConfig upgrades legacy 2.0/schedule/map/venue/prize fields and builds Android calendar links', () => {
+  const normalized = normalizeTournamentConfig({
+    ...DEFAULT_CONFIG,
+    titulo: 'Torneo del Pavo 2.0',
+    edicion: 'Edición 2.0',
+    fechaIso: '2026-12-19T16:30:00-06:00',
+    hora: '16:30 horas (4:30 PM)',
+    fechaLimiteIso: '2026-12-19T15:30:00-06:00',
+    fechaLimite: 'Sábado 19 de diciembre de 2026 a las 15:30 hrs',
+    referencia: 'frente a Tatuajes Durango',
+    mapaUrl: 'https://maps.app.goo.gl/zk8y6hJt8R4jpUQZ8',
+    sistemaCompetenciaTexto: 'Sistema Suizo a 5 rondas a ritmo rápido: 10 min + 3 s.',
+    premiacionTexto: 'Más de $10,000 en premios, pavos navideños y trofeos.',
+  });
+
+  assert.equal(normalized.titulo, 'Torneo del Pavo 2026');
+  assert.equal(normalized.edicion, 'Edición 2026');
+  assert.equal(normalized.fechaIso, '2026-12-19T16:00:00-06:00');
+  assert.equal(normalized.hora, '16:00 horas (4:00 PM)');
+  assert.equal(normalized.fechaLimiteIso, '2026-12-19T15:00:00-06:00');
+  assert.equal(normalized.fechaLimite, 'Sábado 19 de diciembre de 2026 a las 15:00 hrs');
+  assert.equal(normalized.referencia, 'frente a la Placita de Constitución');
+  assert.equal(normalized.mapaUrl, 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6');
+  assert.match(normalized.sistemaCompetenciaTexto, /5 rondas o más/);
+  assert.equal(/pavos navideños|trofeos|ttifeo/i.test(normalized.premiacionTexto), false);
+
+  const gcal = buildGoogleCalendarUrl(normalized);
+  assert.ok(gcal.startsWith('https://calendar.google.com/calendar/render?'));
+  assert.ok(gcal.includes('20261219T220000Z'));
+  assert.ok(gcal.includes('Torneo+del+Pavo+2026'));
+
+  const ics = buildEventIcsContent(normalized);
+  assert.ok(ics.includes('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('DTSTART:20261219T220000Z'));
+  assert.ok(ics.includes('SUMMARY:Torneo del Pavo 2026'));
+  assert.ok(buildEventIcsDataUri(normalized).startsWith('data:text/calendar;charset=utf-8,'));
 });
 
 test('validateReceiptFileMeta rejects unsupported mime types and oversized files', () => {

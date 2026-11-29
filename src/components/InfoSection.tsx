@@ -12,7 +12,12 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { TournamentConfig } from '../types/tournament';
-import { safeHttpUrl, formatWhatsAppUrl } from '../utils/tournamentUtils';
+import {
+  safeHttpUrl,
+  formatWhatsAppUrl,
+  buildGoogleCalendarUrl,
+  buildEventIcsDataUri,
+} from '../utils/tournamentUtils';
 import { copyTextSafely, isPlaceholderPaymentConfig } from '../utils/paymentConfig';
 
 interface InfoSectionProps {
@@ -36,11 +41,13 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
   }, []);
 
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
-  const safeMapUrl = safeHttpUrl(config.mapaUrl) || 'https://maps.app.goo.gl/zk8y6hJt8R4jpUQZ8';
+  const safeMapUrl = safeHttpUrl(config.mapaUrl) || 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6';
+  const googleCalendarUrl = buildGoogleCalendarUrl(config);
+  const eventIcsDataUri = buildEventIcsDataUri(config);
   const paymentBlocked = isPlaceholderPaymentConfig(config);
   const safeWhatsappHref = formatWhatsAppUrl(
     config.whatsappContacto,
-    `Hola! Me registré al ${config.titulo || 'Torneo del Pavo 2.0'} y quiero enviar mi comprobante de pago de $${config.costo} MXN.`
+    `Hola! Me registré al ${config.titulo || 'Torneo del Pavo 2026'} y quiero enviar mi comprobante de pago de $${config.costo} MXN.`
   );
 
   const handleCopyClabe = async () => {
@@ -65,7 +72,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
           </h2>
           <div className="w-24 h-1 bg-amber-400 mx-auto mt-3 rounded-full" />
           <p className="mt-3 text-emerald-200 text-sm sm:text-base font-round">
-            El Club de Ajedrez Don Gonzalo invita cordialmente a todos los entusiastas del ajedrez a participar en el {config.titulo || 'Torneo del Pavo 2.0'}.
+            El Club de Ajedrez Don Gonzalo invita cordialmente a todos los entusiastas del ajedrez a participar en el {config.titulo || 'Torneo del Pavo 2026'}.
           </p>
         </div>
 
@@ -97,9 +104,16 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
           {/* Card 2: Fecha & Horario */}
           <div className="bg-[#0c3924] rounded-2xl p-6 border border-emerald-600/40 shadow-xl flex flex-col justify-between hover:border-amber-400/60 transition-colors">
             <div>
-              <div className="w-12 h-12 rounded-xl bg-emerald-800/80 text-amber-300 flex items-center justify-center mb-4 shadow">
+              <a
+                href={googleCalendarUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Agendar torneo en el calendario de Google o Android"
+                title="Agendar en tu calendario"
+                className="w-12 h-12 rounded-xl bg-emerald-800/80 hover:bg-amber-400 hover:text-emerald-950 text-amber-300 flex items-center justify-center mb-4 shadow transition-colors"
+              >
                 <Calendar size={26} aria-hidden="true" />
-              </div>
+              </a>
               <h3 className="font-festive text-xl text-yellow-300 mb-2">Fecha & Hora</h3>
               <p className="text-white font-semibold text-base mb-1">{config.fecha}</p>
               <div className="flex items-center gap-1.5 text-amber-300 font-bold text-sm mb-2">
@@ -107,11 +121,31 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                 <span>{config.hora}</span>
               </div>
               <p className="text-emerald-300/80 text-xs leading-relaxed">
-                Confirmación de asistencia a partir de las 16:00 hrs. Ronda 1 arranca en punto.
+                Confirmación de asistencia a partir de las 15:30 hrs. Ronda 1 arranca en punto a las 16:00 hrs (4:00 PM).
               </p>
             </div>
-            <div className="text-xs text-amber-300 font-semibold mt-4">
-              Tolerancia: 5 minutos por ronda
+            <div className="mt-4 space-y-2">
+              <div className="text-xs text-amber-300 font-semibold">
+                Tolerancia: 5 minutos por ronda
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={googleCalendarUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300 hover:text-amber-200 bg-emerald-900/80 hover:bg-emerald-800 px-3 py-1.5 rounded-lg border border-emerald-600/50 transition-colors"
+                >
+                  <Calendar size={13} aria-hidden="true" />
+                  <span>Agendar en Android / Google</span>
+                </a>
+                <a
+                  href={eventIcsDataUri}
+                  download="Torneo_del_Pavo_2026.ics"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-200 hover:text-amber-300 bg-emerald-950/80 px-2.5 py-1.5 rounded-lg border border-emerald-700/60 transition-colors"
+                >
+                  <span>Archivo .ICS</span>
+                </a>
+              </div>
             </div>
           </div>
 
@@ -181,7 +215,8 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                     Opción 1: En Efectivo (Presencial)
                   </span>
                   <span className="text-emerald-200">
-                    Directo en el local de <strong className="text-white">Tatuajes Durango</strong>{' '}
+                    Directo en sede del torneo{' '}
+                    <strong className="text-white">frente a la Placita de Constitución</strong>{' '}
                     (Corredor Constitución, entre Coronado y Aquiles Serdán).
                   </span>
                 </div>
@@ -191,7 +226,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                   </span>
                   <span className="text-emerald-200">
                     {paymentBlocked ? (
-                      'Los datos bancarios oficiales se confirmarán directamente con el organizador.'
+                      'Los datos bancarios y el beneficiario de la cuenta están pendientes por confirmar; se habilitarán desde el panel de administración.'
                     ) : (
                       <>
                         A la cuenta oficial {config.banco} a nombre de{' '}
@@ -212,10 +247,10 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                 >
                   <div className="flex items-center gap-2 text-amber-300 font-bold">
                     <AlertTriangle size={16} aria-hidden="true" />
-                    <span>Datos bancarios por confirmar</span>
+                    <span>Datos bancarios pendientes</span>
                   </div>
                   <p className="leading-relaxed text-emerald-200">
-                    Datos de pago no disponibles en línea todavía; contacta al comité organizador o acude presencialmente a Tatuajes Durango.
+                    Los datos de transferencia y el beneficiario de la cuenta están pendientes de publicación por parte de la administración; contacta al comité organizador o acude presencialmente frente a la Placita de Constitución.
                   </p>
                 </div>
               ) : (
@@ -229,7 +264,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
 
                   <div>
                     <span className="text-[11px] text-emerald-400 block font-medium">
-                      A nombre de (Titular)
+                      Beneficiario / Titular de la cuenta
                     </span>
                     <span className="text-sm font-bold text-white block">{config.titular}</span>
                   </div>

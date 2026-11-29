@@ -148,22 +148,22 @@ async function main() {
 
   // Configuración de prueba sintética (CLABE ficticia válida de 18 dígitos para habilitar el formulario en emulador)
   await putDoc('configuracion', 'general', {
-    titulo: 'Torneo del Pavo 2.0',
-    edicion: '2da Edición',
+    titulo: 'Torneo del Pavo 2026',
+    edicion: 'Edición 2026',
     slogan: 'Convivencia familiar de fin de año',
     club: 'Club de Ajedrez Don Gonzalo',
     fecha: 'Sábado 19 de diciembre de 2026',
-    fechaIso: '2026-12-19T16:30:00-06:00',
-    hora: '16:30 hrs',
+    fechaIso: '2026-12-19T16:00:00-06:00',
+    hora: '16:00 hrs',
     lugar: 'Corredor Constitución, Durango, Dgo.',
-    referencia: 'Frente a Plaza de Armas',
-    mapaUrl: 'https://maps.google.com/?q=Durango',
+    referencia: 'Frente a la Placita de Constitución',
+    mapaUrl: 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6',
     costo: 200,
     cupoMaximo: 100,
     totalInscritos: totalCount,
-    fechaLimite: 'Sábado 19 de diciembre de 2026, 15:30 hrs',
-    fechaLimiteIso: '2026-12-19T15:30:00-06:00',
-    fechaLimiteTimestamp: new Date('2099-12-19T21:30:00Z'),
+    fechaLimite: 'Sábado 19 de diciembre de 2026, 15:00 hrs',
+    fechaLimiteIso: '2026-12-19T15:00:00-06:00',
+    fechaLimiteTimestamp: new Date('2099-12-19T21:00:00Z'),
     fechaCorteMayoriaEdad: '2008-12-19',
     fechaCorteJuvenil: '2007-12-19',
     habilitarListaEspera: true,
@@ -174,7 +174,7 @@ async function main() {
     banco: 'BBVA Prueba Emulador',
     titular: 'Comité Organizador Demo',
     whatsappContacto: '6185550100',
-    bolsaPremios: '$10,000 MXN en premios y pavos navideños',
+    bolsaPremios: '$10,000 MXN en premios',
     primerLugarEfectivo: '$2,500 MXN',
     presidente: 'Eduardo Roqueta',
     vicepresidente: 'Emiliano Carrillo',
@@ -213,8 +213,7 @@ async function main() {
     const materno = SAMPLE_MATERNO[i % SAMPLE_MATERNO.length];
     const given = SAMPLE_FIRST_NAMES[i % SAMPLE_FIRST_NAMES.length];
     const fullName = `${paterno} ${materno} ${given}`;
-    const firstWord = fullName.split(' ')[0];
-    const publicName = `${firstWord} ${Array.from(materno)[0]}. ${Array.from(given)[0]}.`;
+    const publicName = fullName;
 
     const pId = `seed_p_${String(i).padStart(3, '0')}`;
     const rId = `seed_r_${String(i).padStart(3, '0')}`;

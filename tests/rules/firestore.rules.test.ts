@@ -104,17 +104,17 @@ async function seedOpenConfigAndAdmin() {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const adminDb = ctx.firestore();
     await setDoc(doc(adminDb, 'configuracion', 'general'), {
-      titulo: 'Torneo del Pavo 2.0',
+      titulo: 'Torneo del Pavo 2026',
       fecha: 'Sábado 19 de diciembre de 2026',
-      fechaIso: '2026-12-19T16:30:00-06:00',
+      fechaIso: '2026-12-19T16:00:00-06:00',
       fechaCorteMayoriaEdad: '2008-12-19',
       fechaCorteJuvenil: '2007-12-19',
       habilitarListaEspera: true,
       costo: 200,
       cupoMaximo: 100,
       inscripcionesAbiertas: true,
-      fechaLimiteIso: '2099-12-19T15:30:00-06:00',
-      fechaLimiteTimestamp: Timestamp.fromDate(new Date('2099-12-19T21:30:00Z')),
+      fechaLimiteIso: '2099-12-19T15:00:00-06:00',
+      fechaLimiteTimestamp: Timestamp.fromDate(new Date('2099-12-19T21:00:00Z')),
     });
     await setDoc(doc(adminDb, 'admins', 'admin-uid-1'), {
       email: 'admin@example.com',
@@ -361,6 +361,22 @@ test('V16: admin legítimo lee, actualiza (con historial/pagadoPor) y elimina pa
     .firestore();
   await assertSucceeds(deleteDoc(doc(adminByEmail, 'participantes', 'p1')));
   await assertSucceeds(deleteDoc(doc(adminByEmail, 'comprobantes', 'rec_1')));
+});
+
+test('V16b: propietario verificado accede sin documento previo en /admins y sin email_verified es rechazado', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'participantes', 'p_owner'), validParticipantPayload('rec_owner'));
+  });
+
+  const ownerUnverified = testEnv
+    .authenticatedContext('owner-uid', { email: 'emilianocarrillopaez@gmail.com', email_verified: false })
+    .firestore();
+  await assertFails(getDoc(doc(ownerUnverified, 'participantes', 'p_owner')));
+
+  const ownerVerified = testEnv
+    .authenticatedContext('owner-uid', { email: 'EmilianoCarrilloPaez@gmail.com', email_verified: true })
+    .firestore();
+  await assertSucceeds(getDoc(doc(ownerVerified, 'participantes', 'p_owner')));
 });
 
 test('V17: duplicado de correo o WhatsApp en /registro_llaves es denegado', async () => {

@@ -77,17 +77,19 @@ async function resetEmulator(configOverrides: Record<string, unknown> = {}) {
   });
 
   await patchDoc('configuracion', 'general', {
-    titulo: 'Torneo del Pavo 2.0',
+    titulo: 'Torneo del Pavo 2026',
     fecha: 'Sábado 19 de diciembre de 2026',
-    fechaIso: '2026-12-19T16:30:00-06:00',
-    hora: '16:30 hrs',
+    fechaIso: '2026-12-19T16:00:00-06:00',
+    hora: '16:00 hrs',
     lugar: 'Corredor Constitución, Durango, Dgo.',
+    referencia: 'Frente a la Placita de Constitución',
+    mapaUrl: 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6',
     costo: 200,
     cupoMaximo: 100,
     inscripcionesAbiertas: true,
     habilitarListaEspera: true,
-    fechaLimiteIso: '2099-12-19T15:30:00-06:00',
-    fechaLimiteTimestamp: new Date('2099-12-19T21:30:00Z'),
+    fechaLimiteIso: '2099-12-19T15:00:00-06:00',
+    fechaLimiteTimestamp: new Date('2099-12-19T21:00:00Z'),
     fechaCorteMayoriaEdad: '2008-12-19',
     fechaCorteJuvenil: '2007-12-19',
     clabe: '012190001234567890',
@@ -183,12 +185,12 @@ async function signInViaAuthEmulatorPopup(page: Page, email: string) {
   await popup.waitForEvent('close').catch(() => undefined);
 }
 
-test.describe('Torneo del Pavo 2.0 - Flujos E2E críticos contra emulador', () => {
+test.describe('Torneo del Pavo 2026 - Flujos E2E críticos contra emulador', () => {
   test.beforeEach(async () => {
     await resetEmulator();
   });
 
-  test('Flujos 1, 2 y 3: Registro adulto (PNG/JPG/WEBP/PDF) + menor con tutor, rechazo de archivo inválido/pesado, duplicado amable y padrón sin PII', async ({
+  test('Flujos 1, 2 y 3: Registro adulto (PNG/JPG/WEBP/PDF) + menor con tutor, rechazo de archivo inválido/pesado, duplicado amable y /participantes restringido al público', async ({
     page,
   }) => {
     await page.goto('/', { waitUntil: 'load' });
@@ -269,14 +271,11 @@ test.describe('Torneo del Pavo 2.0 - Flujos E2E críticos contra emulador', () =
     });
     await expect(page.getByRole('alert').filter({ hasText: /ya existe|registrad/i })).toBeVisible();
 
-    // Flujo 3: Padrón público muestra inscritos enmascarados sin correo, WhatsApp, nacimiento ni edad exacta de menores
+    // Flujo 3: El panel de participantes no es visible ni accesible al público general
+    await expect(page.getByRole('button', { name: /Participantes|Padrón/i })).toHaveCount(0);
     await page.goto('/participantes', { waitUntil: 'load' });
-    await expect(page.getByText('De l. C. P. M. J.').or(page.getByText(/^De /))).toBeVisible();
-    const tableText = await page.locator('table').innerText();
-    expect(tableText).not.toContain('maria.adulto@example.test');
-    expect(tableText).not.toContain('6181234501');
-    expect(tableText).not.toContain('2012-03-20');
-    expect(tableText).not.toContain('14 años'); // edad exacta de menor oculta
+    await expect(page.getByRole('heading', { name: /Lista de Participantes Privada/i })).toBeVisible();
+    await expect(page.locator('table')).toHaveCount(0);
   });
 
   test('Flujos 4 y 5: Cupo agotado -> lista de espera; inscripciones cerradas; datos de pago de ejemplo bloquean envío', async ({
@@ -328,11 +327,11 @@ test.describe('Torneo del Pavo 2.0 - Flujos E2E críticos contra emulador', () =
 
     // Flujo 5: Datos de pago placeholder bloquean el formulario
     await patchDoc('configuracion', 'general', {
-      fechaLimiteIso: '2099-12-19T15:30:00-06:00',
-      fechaLimiteTimestamp: new Date('2099-12-19T21:30:00Z'),
+      fechaLimiteIso: '2099-12-19T15:00:00-06:00',
+      fechaLimiteTimestamp: new Date('2099-12-19T21:00:00Z'),
       clabe: '000000000000000000',
-      banco: 'Por confirmar',
-      titular: 'Comité Organizador',
+      banco: 'Pendiente (configurar en Panel Admin)',
+      titular: 'Beneficiario pendiente (configurar en Panel Admin)',
       whatsappContacto: '0000000000',
     });
     await page.reload({ waitUntil: 'load' });
@@ -378,7 +377,7 @@ test.describe('Torneo del Pavo 2.0 - Flujos E2E críticos contra emulador', () =
     });
     await patchDoc('participantes_publicos', pId, {
       folio: 'PAVO-E2EPDF',
-      nombre: 'Sánchez R. E.',
+      nombre: 'Sánchez Ruiz Elena',
       categoria: 'Libre',
       esAficionado: true,
       esFemenil: true,
@@ -468,12 +467,12 @@ test.describe('Torneo del Pavo 2.0 - Flujos E2E críticos contra emulador', () =
     await page.goto('/#admin-recibo=%', { waitUntil: 'load' });
     await expect(page.getByText(/El enlace del comprobante está incompleto/i)).toBeVisible();
 
-    // 8. Rutas profundas con recarga F5 sin 404
+    // 8. Rutas profundas con recarga F5 sin 404 (y /participantes protegido sin sesión admin)
     const resParticipantes = await page.goto('/participantes', { waitUntil: 'load' });
     expect(resParticipantes?.status()).toBe(200);
-    await expect(page.getByRole('heading', { name: /Padrón Oficial de Participantes/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Lista de Participantes Privada/i })).toBeVisible();
     await page.reload({ waitUntil: 'load' });
-    await expect(page.getByRole('heading', { name: /Padrón Oficial de Participantes/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Lista de Participantes Privada/i })).toBeVisible();
 
     const resAdmin = await page.goto('/admin', { waitUntil: 'load' });
     expect(resAdmin?.status()).toBe(200);

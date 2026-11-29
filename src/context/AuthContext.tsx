@@ -3,6 +3,8 @@ import {
   User,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
@@ -17,6 +19,7 @@ interface AuthContextType {
   loading: boolean;
   authPending: boolean;
   signInWithGoogle: () => Promise<void>;
+  signInWithGoogleRedirect: () => Promise<void>;
   signOut: (reasonMessage?: string) => Promise<void>;
   refreshAdminStatus: () => Promise<void>;
   error: string | null;
@@ -47,10 +50,15 @@ async function checkIsAdminUser(currentUser: User | null): Promise<boolean> {
     const emailDoc = await getDoc(doc(db, 'admins_by_email', userEmailLower));
     if (emailDoc.exists()) return true;
   } catch {
-    // No autorizado
+    // Continuar con verificación por reglas
   }
 
-  return false;
+  try {
+    await getDoc(doc(db, 'participantes', '__admin_probe__'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -86,6 +94,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   useEffect(() => {
+    void getRedirectResult(auth).catch((err: unknown) => {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
+        setError(
+          `El dominio "${host}" aún no está autorizado en Firebase Authentication (Authorized domains).`
+        );
+      } else if (code && code !== 'auth/popup-closed-by-user') {
+        setError('No se pudo completar el inicio de sesión con Google tras la redirección.');
+      }
+    });
+
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
@@ -166,11 +189,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
       if (code === 'auth/unauthorized-domain') {
-        setError('Este dominio aún no está autorizado para iniciar sesión.');
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
+        setError(
+          `El dominio "${host}" aún no está autorizado para iniciar sesión. Agrégalo en Firebase Console > Authentication > Settings > Authorized domains.`
+        );
         return;
       }
       setError('No se pudo iniciar sesión con Google. Intenta de nuevo en unos momentos.');
     } finally {
+      authLockRef.current = false;
+      setAuthPending(false);
+    }
+  };
+
+  const signInWithGoogleRedirect = async () => {
+    if (authLockRef.current) return;
+    authLockRef.current = true;
+    setAuthPending(true);
+    setError(null);
+    try {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithRedirect(auth, provider);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'este dominio';
+        setError(
+          `El dominio "${host}" aún no está autorizado para iniciar sesión. Agrégalo en Firebase Console > Authentication > Settings > Authorized domains.`
+        );
+      } else {
+        setError('No se pudo iniciar la redirección de Google Sign-In. Intenta de nuevo.');
+      }
       authLockRef.current = false;
       setAuthPending(false);
     }
@@ -186,6 +239,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         authPending,
         signInWithGoogle,
+        signInWithGoogleRedirect,
         signOut: () => signOut(),
         refreshAdminStatus,
         error,

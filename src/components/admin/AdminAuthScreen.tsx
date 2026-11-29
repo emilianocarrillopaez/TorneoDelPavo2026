@@ -22,6 +22,7 @@ export const AdminAuthScreen: React.FC<AdminAuthScreenProps> = ({ onClose }) => 
     isAdmin,
     authPending,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     signOut,
     refreshAdminStatus,
     error,
@@ -178,7 +179,7 @@ export const AdminAuthScreen: React.FC<AdminAuthScreenProps> = ({ onClose }) => 
           }}
           disabled={authPending}
           data-testid="admin-google-signin"
-          className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-60 text-emerald-950 font-black py-3.5 px-4 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all cursor-pointer mb-4"
+          className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-60 text-emerald-950 font-black py-3.5 px-4 rounded-2xl text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all cursor-pointer mb-2.5"
         >
           {authPending ? (
             <>
@@ -193,13 +194,27 @@ export const AdminAuthScreen: React.FC<AdminAuthScreenProps> = ({ onClose }) => 
           )}
         </button>
 
+        <button
+          type="button"
+          onClick={() => {
+            clearError();
+            void signInWithGoogleRedirect();
+          }}
+          disabled={authPending}
+          data-testid="admin-google-redirect"
+          className="w-full bg-emerald-950/80 hover:bg-emerald-900 disabled:opacity-60 text-amber-200 font-bold py-2.5 px-4 rounded-xl text-xs border border-emerald-700 flex items-center justify-center gap-2 transition-colors cursor-pointer mb-4"
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          <span>¿Ventana bloqueada o móvil? Ingresar por redirección</span>
+        </button>
+
         <div className="bg-emerald-950/90 border border-emerald-800 rounded-2xl p-3.5 text-xs space-y-2">
           <div className="flex items-center gap-1.5 font-bold text-amber-300">
             <KeyRound size={14} aria-hidden="true" />
             <span>Control de Acceso Verificado</span>
           </div>
           <p className="text-[11px] text-emerald-200 leading-relaxed">
-            Por seguridad, el acceso administrativo requiere autenticación con cuenta Google verificada autorizada en la lista interna del comité. La sesión se cierra automáticamente tras 30 minutos de inactividad.
+            Inicia sesión con tu cuenta de Google verificada autorizada en el comité organizador para administrar participantes, revisar comprobantes, editar datos bancarios y probar todas las funciones del panel. La sesión se cierra automáticamente tras 30 minutos de inactividad.
           </p>
         </div>
       </div>

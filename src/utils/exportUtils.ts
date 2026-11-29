@@ -63,7 +63,7 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
   doc.setTextColor(253, 224, 71);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.text(`${(config.titulo || 'TORNEO DEL PAVO 2.0').toUpperCase()}`, 14, 12);
+  doc.text(`${(config.titulo || 'TORNEO DEL PAVO 2026').toUpperCase()}`, 14, 12);
 
   doc.setTextColor(220, 252, 231);
   doc.setFont('helvetica', 'normal');
@@ -217,8 +217,8 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
 
   const dateSlug = new Date().toISOString().slice(0, 10);
   const fileName = isAdminExport
-    ? `Torneo_del_Pavo_2.0_Admin_Inscritos_${dateSlug}.pdf`
-    : `Torneo_del_Pavo_2.0_Padron_Oficial_${dateSlug}.pdf`;
+    ? `Torneo_del_Pavo_2026_Admin_Inscritos_${dateSlug}.pdf`
+    : `Torneo_del_Pavo_2026_Padron_Oficial_${dateSlug}.pdf`;
 
   doc.save(fileName);
 }
@@ -413,8 +413,8 @@ export async function exportParticipantsToExcel(options: ExportOptions): Promise
   });
   const dateSlug = new Date().toISOString().slice(0, 10);
   const fileName = isAdminExport
-    ? `Torneo_del_Pavo_2.0_Admin_Inscritos_${dateSlug}.xlsx`
-    : `Torneo_del_Pavo_2.0_Padron_Oficial_${dateSlug}.xlsx`;
+    ? `Torneo_del_Pavo_2026_Admin_Inscritos_${dateSlug}.xlsx`
+    : `Torneo_del_Pavo_2026_Padron_Oficial_${dateSlug}.xlsx`;
 
   triggerBlobDownload(blob, fileName);
 }
@@ -508,8 +508,8 @@ export function exportParticipantsToCSV(
   });
   const dateSlug = new Date().toISOString().slice(0, 10);
   const fileName = isAdminExport
-    ? `Torneo_del_Pavo_2.0_Admin_Inscritos_${dateSlug}.csv`
-    : `Torneo_del_Pavo_2.0_Padron_Oficial_${dateSlug}.csv`;
+    ? `Torneo_del_Pavo_2026_Admin_Inscritos_${dateSlug}.csv`
+    : `Torneo_del_Pavo_2026_Padron_Oficial_${dateSlug}.csv`;
 
   triggerBlobDownload(blob, fileName);
 }
@@ -542,7 +542,7 @@ export function exportSwissPairingCSV(participants: Participant[]): void {
     type: 'text/csv;charset=utf-8;',
   });
   const dateSlug = new Date().toISOString().slice(0, 10);
-  triggerBlobDownload(blob, `Torneo_del_Pavo_2.0_Emparejamiento_Suizo_${dateSlug}.csv`);
+  triggerBlobDownload(blob, `Torneo_del_Pavo_2026_Emparejamiento_Suizo_${dateSlug}.csv`);
 }
 
 /**
@@ -564,5 +564,5 @@ export function exportFullBackupJson(
     type: 'application/json;charset=utf-8',
   });
   const dateSlug = new Date().toISOString().slice(0, 10);
-  triggerBlobDownload(blob, `Torneo_del_Pavo_2.0_Respaldo_Admin_${dateSlug}.json`);
+  triggerBlobDownload(blob, `Torneo_del_Pavo_2026_Respaldo_Admin_${dateSlug}.json`);
 }

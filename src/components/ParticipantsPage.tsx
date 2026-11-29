@@ -53,7 +53,7 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
     handleExportPDF,
     handleExportExcel,
     handleExportCSV,
-  } = useParticipants(config, isAdmin, actorName);
+  } = useParticipants(config, isAdmin, actorName, isAdmin);
 
   return (
     <div className="min-h-screen bg-[#072012] text-slate-100 py-6 px-4 sm:px-6 lg:px-8">
@@ -157,11 +157,11 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
           </div>
 
           <h1 className="font-festive text-3xl sm:text-5xl md:text-6xl text-yellow-300 drop-shadow-[0_3px_8px_rgba(0,0,0,0.8)] uppercase font-black leading-tight">
-            {config.titulo || 'TORNEO DEL PAVO 2.0'}
+            {config.titulo || 'TORNEO DEL PAVO 2026'}
           </h1>
 
           <h2 className="font-festive text-xl sm:text-2xl text-white mt-1">
-            Padrón Oficial de Participantes Registrados
+            Padrón Oficial de Participantes (Uso Exclusivo Admin / Organizadores)
           </h2>
 
           <p className="mt-2 text-emerald-200 text-xs sm:text-sm max-w-2xl mx-auto font-round">
@@ -297,7 +297,7 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
           <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
             <Lock size={12} className="text-amber-400" aria-hidden="true" />
             <span>
-              Privacidad protegida: correos, teléfonos y comprobantes son visibles únicamente para el comité organizador
+              Vista restringida para administración y organizadores (nombres completos sin abreviar).
             </span>
           </span>
         </div>
@@ -325,7 +325,7 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
                 onClick={onRegisterClick}
                 className="bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-4 py-2 rounded-xl text-xs shadow inline-block cursor-pointer"
               >
-                Inscribirme en el {config.titulo || 'Torneo del Pavo 2.0'}
+                Inscribirme en el {config.titulo || 'Torneo del Pavo 2026'}
               </button>
             </div>
           ) : (
@@ -453,7 +453,7 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
         <div className="bg-[#0c3924] p-5 rounded-2xl border border-emerald-700/80 text-xs text-emerald-200 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="space-y-1 text-center sm:text-left">
             <span className="font-bold text-amber-300 block">
-              Comité Organizador · {config.titulo || 'Torneo del Pavo 2.0'}
+              Comité Organizador · {config.titulo || 'Torneo del Pavo 2026'}
             </span>
             <p className="text-[11px] text-emerald-300">
               Presidente: <strong>{config.presidente || 'Eduardo Roqueta'}</strong> · Vicepresidente:{' '}

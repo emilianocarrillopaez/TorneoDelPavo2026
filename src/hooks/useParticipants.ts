@@ -14,10 +14,11 @@ import {
 export function useParticipants(
   config: TournamentConfig,
   isAdmin: boolean,
-  actorName?: string | null
+  actorName?: string | null,
+  enabled = true
 ) {
   const [participants, setParticipants] = useState<PublicParticipant[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedOnce, setLoadedOnce] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('Todas');
   const [paymentFilter, setPaymentFilter] = useState<'Todos' | 'pagado' | 'pendiente'>('Todos');
@@ -28,6 +29,10 @@ export function useParticipants(
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     let unsubscribe: (() => void) | null = null;
 
     const startSubscription = () => {
@@ -35,10 +40,10 @@ export function useParticipants(
       unsubscribe = subscribeToPublicParticipants(
         (docs) => {
           setParticipants(docs);
-          setLoading(false);
+          setLoadedOnce(true);
         },
         () => {
-          setLoading(false);
+          setLoadedOnce(true);
         }
       );
     };
@@ -72,7 +77,13 @@ export function useParticipants(
         clearTimeout(noticeTimerRef.current);
       }
     };
-  }, []);
+  }, [enabled]);
+
+  const effectiveParticipants = useMemo(
+    () => (enabled ? participants : []),
+    [enabled, participants]
+  );
+  const loading = enabled && !loadedOnce;
 
   const showNotice = useCallback((msg: string) => {
     if (noticeTimerRef.current !== null) {
@@ -102,7 +113,7 @@ export function useParticipants(
 
   const filtered = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
-    return participants.filter((p) => {
+    return effectiveParticipants.filter((p) => {
       const matchesSearch =
         !term ||
         p.nombre.toLowerCase().includes(term) ||
@@ -120,20 +131,20 @@ export function useParticipants(
 
       return matchesSearch && matchesCategory && matchesPayment && matchesDistinction;
     });
-  }, [participants, searchTerm, categoryFilter, paymentFilter, distinctionFilter]);
+  }, [effectiveParticipants, searchTerm, categoryFilter, paymentFilter, distinctionFilter]);
 
   const summary = useMemo(
-    () => buildTournamentExportSummary(participants, config),
-    [participants, config]
+    () => buildTournamentExportSummary(effectiveParticipants, config),
+    [effectiveParticipants, config]
   );
 
   const handleExportPDF = async () => {
-    if (participants.length === 0) {
+    if (effectiveParticipants.length === 0) {
       showNotice('Aún no hay participantes registrados para exportar.');
       return;
     }
     await exportParticipantsToPDF({
-      participants: filtered.length > 0 ? filtered : participants,
+      participants: filtered.length > 0 ? filtered : effectiveParticipants,
       config,
       isAdminExport: false,
     });
@@ -141,12 +152,12 @@ export function useParticipants(
   };
 
   const handleExportExcel = async () => {
-    if (participants.length === 0) {
+    if (effectiveParticipants.length === 0) {
       showNotice('Aún no hay participantes registrados para exportar.');
       return;
     }
     await exportParticipantsToExcel({
-      participants: filtered.length > 0 ? filtered : participants,
+      participants: filtered.length > 0 ? filtered : effectiveParticipants,
       config,
       isAdminExport: false,
     });
@@ -154,19 +165,19 @@ export function useParticipants(
   };
 
   const handleExportCSV = () => {
-    if (participants.length === 0) {
+    if (effectiveParticipants.length === 0) {
       showNotice('Aún no hay participantes registrados para exportar.');
       return;
     }
     exportParticipantsToCSV({
-      participants: filtered.length > 0 ? filtered : participants,
+      participants: filtered.length > 0 ? filtered : effectiveParticipants,
       isAdminExport: false,
     });
     showNotice('Archivo CSV generado correctamente.');
   };
 
   return {
-    participants,
+    participants: effectiveParticipants,
     filtered,
     summary,
     loading,

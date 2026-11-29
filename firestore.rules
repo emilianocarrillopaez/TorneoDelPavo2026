@@ -19,13 +19,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    // Sin correos hardcodeados en reglas; exige email_verified == true en todas las ramas
+    // Administrador por documento en /admins, /admins_by_email o propietario verificado; exige email_verified == true
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (
-          request.auth.token.email is string &&
-          exists(/databases/$(database)/documents/admins_by_email/$(request.auth.token.email.lower()))
+          request.auth.token.email is string && (
+            exists(/databases/$(database)/documents/admins_by_email/$(request.auth.token.email.lower())) ||
+            request.auth.token.email.lower() == 'emilianocarrillopaez@gmail.com'
+          )
         )
       );
     }

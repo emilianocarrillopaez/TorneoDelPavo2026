@@ -3,7 +3,7 @@ import { Menu, X, Shield, Award, Calendar, MapPin, Users, HelpCircle, PhoneCall 
 
 interface NavbarProps {
   onOpenAdmin: () => void;
-  onViewParticipants: () => void;
+  onViewParticipants?: () => void;
   onGoHome?: () => void;
   currentView?: 'home' | 'participantes';
   placesLeft?: number;
@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
             <div>
               <span className="font-festive text-lg sm:text-xl font-bold tracking-wide text-amber-300 drop-shadow block leading-tight">
-                PAVO 2.0
+                PAVO 2026
               </span>
               <span className="text-[10px] text-emerald-300 tracking-wider block font-medium">
                 DURANGO AJEDREZ
@@ -90,18 +90,20 @@ export const Navbar: React.FC<NavbarProps> = ({
               </a>
             ))}
 
-            <button
-              type="button"
-              onClick={onViewParticipants}
-              className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow cursor-pointer ${
-                currentView === 'participantes'
-                  ? 'bg-amber-400 text-emerald-950 shadow-md'
-                  : 'bg-emerald-900/90 text-amber-300 hover:bg-amber-400 hover:text-emerald-950 border border-amber-400/40'
-              }`}
-            >
-              <Users size={14} />
-              <span>Participantes</span>
-            </button>
+            {onViewParticipants && (
+              <button
+                type="button"
+                onClick={onViewParticipants}
+                className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 transition-all shadow cursor-pointer ${
+                  currentView === 'participantes'
+                    ? 'bg-amber-400 text-emerald-950 shadow-md'
+                    : 'bg-emerald-900/90 text-amber-300 hover:bg-amber-400 hover:text-emerald-950 border border-amber-400/40'
+                }`}
+              >
+                <Users size={14} />
+                <span>Participantes</span>
+              </button>
+            )}
           </nav>
 
           {/* Actions */}
@@ -116,14 +118,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             ) : null}
 
-            <button
-              type="button"
-              onClick={onViewParticipants}
-              className="lg:hidden bg-emerald-900/90 text-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs border border-amber-400/40 flex items-center gap-1 cursor-pointer"
-            >
-              <Users size={14} />
-              <span>Padrón</span>
-            </button>
+            {onViewParticipants && (
+              <button
+                type="button"
+                onClick={onViewParticipants}
+                className="lg:hidden bg-emerald-900/90 text-amber-300 font-bold px-3 py-1.5 rounded-xl text-xs border border-amber-400/40 flex items-center gap-1 cursor-pointer"
+              >
+                <Users size={14} />
+                <span>Padrón</span>
+              </button>
+            )}
 
             <a
               href="#registro"
@@ -139,9 +143,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenAdmin}
               aria-label="Abrir panel de administración"
               title="Panel de Administración"
-              className="p-2 text-emerald-300 hover:text-amber-300 hover:bg-emerald-800/40 rounded-lg transition-colors border border-transparent hover:border-emerald-700 cursor-pointer"
+              className="px-2.5 py-1.5 text-xs font-semibold text-emerald-200 hover:text-amber-300 hover:bg-emerald-800/40 rounded-lg transition-colors border border-emerald-700/50 hover:border-amber-400/50 flex items-center gap-1.5 cursor-pointer"
             >
-              <Shield size={18} />
+              <Shield size={16} />
+              <span>Admin</span>
             </button>
           </div>
 
@@ -152,9 +157,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenAdmin}
               aria-label="Abrir panel de administración"
               title="Panel Admin"
-              className="p-2 text-emerald-300 hover:text-amber-300 cursor-pointer"
+              className="px-2 py-1.5 text-xs font-semibold text-emerald-200 hover:text-amber-300 border border-emerald-700/50 rounded-lg flex items-center gap-1 cursor-pointer"
             >
-              <Shield size={20} />
+              <Shield size={16} />
+              <span>Admin</span>
             </button>
             <button
               type="button"
@@ -190,17 +196,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             );
           })}
           <div className="pt-3 border-t border-emerald-800/60 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsOpen(false);
-                onViewParticipants();
-              }}
-              className="w-full text-center bg-emerald-900/90 text-amber-300 font-bold py-2.5 rounded-xl text-sm border border-amber-400/50 flex items-center justify-center gap-2 shadow cursor-pointer"
-            >
-              <Users size={16} />
-              <span>Ver Lista de Participantes Registrados</span>
-            </button>
+            {onViewParticipants && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  onViewParticipants();
+                }}
+                className="w-full text-center bg-emerald-900/90 text-amber-300 font-bold py-2.5 rounded-xl text-sm border border-amber-400/50 flex items-center justify-center gap-2 shadow cursor-pointer"
+              >
+                <Users size={16} />
+                <span>Ver Lista de Participantes Registrados</span>
+              </button>
+            )}
             <a
               href="#registro"
               onClick={(e) => handleNavClick(e, '#registro')}

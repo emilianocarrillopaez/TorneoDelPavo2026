@@ -207,7 +207,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 id="admin-panel-title"
                 className="font-festive text-xl sm:text-2xl text-yellow-300 leading-none"
               >
-                ADMINISTRADOR · {config.titulo || 'TORNEO DEL PAVO 2.0'}
+                ADMINISTRADOR · {config.titulo || 'TORNEO DEL PAVO 2026'}
               </h2>
               <p className="text-[11px] text-emerald-300 mt-0.5">
                 Sesión verificada: <strong className="text-white">{user.email}</strong>

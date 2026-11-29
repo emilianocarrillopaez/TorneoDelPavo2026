@@ -1,5 +1,6 @@
 import {
   ALLOWED_RECEIPT_MIME_TYPES,
+  DEFAULT_DEADLINE_ISO,
   DEFAULT_EVENT_ISO,
   EMAIL_REGEX,
   ISO_DATE_REGEX,
@@ -167,6 +168,161 @@ export function computeCountdown(targetIso: string, nowMs: number = Date.now()):
     totalMs: diff,
     isStarted: false,
   };
+}
+
+const LEGACY_MAP_URL_ID = 'zk8y6hJt8R4jpUQZ8';
+const CURRENT_MAP_URL = 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6';
+
+/**
+ * Normaliza textos/horarios/enlaces heredados de versiones anteriores almacenados en Firestore.
+ */
+export function normalizeTournamentConfig(raw: TournamentConfig): TournamentConfig {
+  const next: TournamentConfig = { ...raw };
+
+  if (typeof next.titulo === 'string') {
+    next.titulo = next.titulo.replace(/\bTorneo del Pavo\s*2\.0\b/gi, 'Torneo del Pavo 2026');
+  }
+  if (typeof next.edicion === 'string') {
+    next.edicion = next.edicion.replace(/\bEdici[oó]n\s*2\.0\b/gi, 'Edición 2026');
+  }
+
+  let fechaIsoChanged = false;
+  if (typeof next.fechaIso === 'string' && next.fechaIso.trim() === '2026-12-19T16:30:00-06:00') {
+    next.fechaIso = DEFAULT_EVENT_ISO;
+    fechaIsoChanged = true;
+  }
+
+  if (typeof next.hora === 'string' && (/16:30/.test(next.hora) || /4:30/.test(next.hora))) {
+    next.hora = '16:00 horas (4:00 PM)';
+  }
+
+  if (
+    typeof next.fechaLimiteIso === 'string' &&
+    next.fechaLimiteIso.trim() === '2026-12-19T15:30:00-06:00'
+  ) {
+    next.fechaLimiteIso = DEFAULT_DEADLINE_ISO;
+  }
+
+  if (typeof next.fechaLimite === 'string' && /15:30/.test(next.fechaLimite)) {
+    next.fechaLimite = next.fechaLimite.replace(/15:30/g, '15:00');
+  }
+
+  if (typeof next.referencia === 'string') {
+    next.referencia = next.referencia.replace(
+      /(?:frente\s+a\s+)?Tatuajes\s+Durango/gi,
+      'frente a la Placita de Constitución'
+    );
+  }
+
+  if (typeof next.mapaUrl === 'string' && next.mapaUrl.includes(LEGACY_MAP_URL_ID)) {
+    next.mapaUrl = CURRENT_MAP_URL;
+  }
+
+  if (typeof next.sistemaCompetenciaTexto === 'string') {
+    next.sistemaCompetenciaTexto = next.sistemaCompetenciaTexto
+      .replace(
+        /Sistema Suizo a 5 rondas a ritmo rápido/gi,
+        'Sistema Suizo a 5 rondas o más (1 ronda adicional conforme al número de participantes) a ritmo rápido'
+      )
+      .replace(
+        /\(El número de rondas podría ajustarse según el número de participantes inscritos\)\.?/gi,
+        'La organización podrá sumar una ronda adicional dependiendo del total de jugadores inscritos.'
+      );
+  }
+
+  if (typeof next.premiacionTexto === 'string') {
+    next.premiacionTexto = next.premiacionTexto
+      .replace(/,?\s*pavos navideños(\s*y|\s*,)?/gi, ' ')
+      .replace(/\btrofeos?\b/gi, 'reconocimientos')
+      .replace(/\bttifeos?\b/gi, 'reconocimientos');
+  }
+
+  if (fechaIsoChanged) {
+    const cutoffs = deriveAgeCutoffs(next.fechaIso);
+    next.fechaCorteMayoriaEdad = cutoffs.fechaCorteMayoriaEdad;
+    next.fechaCorteJuvenil = cutoffs.fechaCorteJuvenil;
+  }
+
+  return next;
+}
+
+function toIcsUtcTimestamp(ms: number): string {
+  const iso = new Date(ms).toISOString();
+  return iso.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+/**
+ * Construye el enlace de Google Calendar (abre directo la app de Calendario en Android o web).
+ */
+export function buildGoogleCalendarUrl(
+  config: Pick<TournamentConfig, 'titulo' | 'fechaIso' | 'lugar' | 'referencia' | 'club' | 'hora'>
+): string {
+  const parsedStart = Date.parse((config.fechaIso || '').trim());
+  const startMs = Number.isNaN(parsedStart) ? Date.parse(DEFAULT_EVENT_ISO) : parsedStart;
+  const endMs = startMs + 4 * 60 * 60 * 1000;
+
+  const startUtc = toIcsUtcTimestamp(startMs);
+  const endUtc = toIcsUtcTimestamp(endMs);
+  const title = config.titulo || 'Torneo del Pavo 2026';
+  const location = [config.lugar, config.referencia].filter(Boolean).join(' — ');
+  const details = `${title} organizado por ${config.club || 'Club de Ajedrez Don Gonzalo'}. Confirmación de asistencia a partir de las 15:30 hrs; inicio oficial a las ${config.hora || '16:00 horas (4:00 PM)'}.`;
+
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: title,
+    dates: `${startUtc}/${endUtc}`,
+    details,
+    location,
+  });
+
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/**
+ * Genera el contenido .ics compatible con calendario nativo de Android, iOS y Outlook.
+ */
+export function buildEventIcsContent(
+  config: Pick<TournamentConfig, 'titulo' | 'fechaIso' | 'lugar' | 'referencia' | 'club' | 'hora'>
+): string {
+  const parsedStart = Date.parse((config.fechaIso || '').trim());
+  const startMs = Number.isNaN(parsedStart) ? Date.parse(DEFAULT_EVENT_ISO) : parsedStart;
+  const endMs = startMs + 4 * 60 * 60 * 1000;
+
+  const title = config.titulo || 'Torneo del Pavo 2026';
+  const location = [config.lugar, config.referencia].filter(Boolean).join(' — ');
+  const description = `${title} — ${config.club || 'Club de Ajedrez Don Gonzalo'}. Confirmación de asistencia desde 15:30 hrs. Inicio oficial: ${config.hora || '16:00 horas (4:00 PM)'}.`;
+
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Club de Ajedrez Don Gonzalo//Torneo del Pavo 2026//ES',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:torneo-del-pavo-2026@clubdongonzalo`,
+    `DTSTAMP:${toIcsUtcTimestamp(startMs)}`,
+    `DTSTART:${toIcsUtcTimestamp(startMs)}`,
+    `DTEND:${toIcsUtcTimestamp(endMs)}`,
+    `SUMMARY:${escapeIcsText(title)}`,
+    `LOCATION:${escapeIcsText(location)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+}
+
+export function buildEventIcsDataUri(
+  config: Pick<TournamentConfig, 'titulo' | 'fechaIso' | 'lugar' | 'referencia' | 'club' | 'hora'>
+): string {
+  return `data:text/calendar;charset=utf-8,${encodeURIComponent(buildEventIcsContent(config))}`;
 }
 
 /**
@@ -460,6 +616,7 @@ export interface RegistrationValidationInput {
   whatsapp: string;
   correo: string;
   categoria: TournamentCategory | '';
+  tieneEloFide?: boolean;
   hasReceipt: boolean;
   aceptoAviso: boolean;
   consentimientoTutor?: boolean;
@@ -546,6 +703,9 @@ export function validateRegistrationInput(
 
   if (!input.categoria) {
     errors.categoria = 'Esta pregunta es obligatoria.';
+  } else if (input.tieneEloFide && input.categoria === 'Juvenil') {
+    errors.categoria =
+      'Regla oficial: Las personas que cuenten con Elo FIDE deben inscribirse obligatoriamente en la categoría Libre.';
   } else if (calculatedAge !== null && input.categoria === 'Juvenil' && calculatedAge > JUVENIL_MAX_AGE) {
     errors.categoria = `Incoherencia de edad: Para la categoría Juvenil debes tener ${JUVENIL_MAX_AGE} años o menos cumplidos al ${cutoffs.eventDateSpanish} (edad calculada: ${calculatedAge} años). Tu categoría oficial es Libre.`;
   }

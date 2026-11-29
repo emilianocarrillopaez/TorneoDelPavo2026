@@ -22,18 +22,12 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ config }) => {
     {
       id: 'pago',
       question: '¿Cómo realizo el pago de mi inscripción y subo mi recibo?',
-      answer: `La cuota de recuperación es de $${config.costo} MXN. Puedes pagar por transferencia SPEI a la cuenta mostrada en el formulario o en efectivo en Tatuajes Durango (Corredor Constitución). Toma foto o captura de tu comprobante (JPG, PNG, WEBP o PDF) y súbelo en el formulario: queda guardado en una bóveda privada visible únicamente para el comité organizador.`,
-    },
-    {
-      id: 'padron',
-      question: '¿Por qué mi nombre aparece abreviado o cómo se protege mi privacidad?',
-      answer:
-        'Para proteger los datos personales de todos los jugadores (incluidos menores de edad), el padrón público muestra únicamente folio, nombre con apellidos abreviados, categoría, rango de edad y estatus de pago. Tu correo, WhatsApp, fecha de nacimiento exacta y recibo nunca son visibles al público.',
+      answer: `La cuota de recuperación es de $${config.costo} MXN. Puedes pagar por transferencia SPEI a la cuenta configurada en la plataforma o en efectivo en la sede del torneo frente a la Placita de Constitución (Corredor Constitución). Toma foto o captura de tu comprobante (JPG, PNG, WEBP o PDF) y súbelo en el formulario: queda guardado en una bóveda privada visible únicamente para el comité organizador.`,
     },
     {
       id: 'juvenil',
       question: '¿Cuál es la edad límite para participar en la categoría Juvenil?',
-      answer: `Pueden jugar en Juvenil quienes tengan 18 años o menos cumplidos al ${cutoffs.eventDateSpanish} (es decir, nacidos a partir del ${cutoffs.juvenilMinBirthSpanish}). Para menores de 18 años se solicita nombre y autorización de madre, padre o tutor al registrarse.`,
+      answer: `Pueden jugar en Juvenil quienes tengan 18 años o menos cumplidos al ${cutoffs.eventDateSpanish} (es decir, nacidos a partir del ${cutoffs.juvenilMinBirthSpanish}) y no cuenten con Elo FIDE. Los jugadores con Elo FIDE deben inscribirse en la categoría Libre.`,
     },
     {
       id: 'material',
@@ -45,7 +39,7 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ config }) => {
       id: 'desempates',
       question: '¿Cuántas rondas se juegan y cómo se definen los premios si hay empate?',
       answer:
-        'Se juega bajo Sistema Suizo a 5 rondas a ritmo rápido de 10 minutos + 3 segundos de incremento por jugada. Nadie es eliminado. En caso de empate en puntos, aplican Bucholtz Total, Bucholtz Mediano, Resultado Particular, Mayor Número de Victorias y Sonneborn-Berger.',
+        'Se juega bajo Sistema Suizo a 5 rondas o más (1 ronda adicional conforme al número de participantes) a ritmo rápido de 10 minutos + 3 segundos de incremento por jugada. Nadie es eliminado. En caso de empate en puntos, aplican Bucholtz Total, Bucholtz Mediano, Resultado Particular, Mayor Número de Victorias y Sonneborn-Berger.',
     },
     {
       id: 'cancelaciones',

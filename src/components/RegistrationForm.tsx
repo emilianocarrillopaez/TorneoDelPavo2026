@@ -104,7 +104,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
 
   const whatsappContactHref = formatWhatsAppUrl(
     config.whatsappContacto,
-    `Hola, quiero confirmar información de inscripción al ${config.titulo || 'Torneo del Pavo 2.0'}.`
+    `Hola, quiero confirmar información de inscripción al ${config.titulo || 'Torneo del Pavo 2026'}.`
   );
 
   const { privateName: fullNamePreview } = buildParticipantNames({
@@ -528,14 +528,41 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
               )}
             </div>
 
-            {/* Field 5: Categoría */}
+            {/* Field 5: Categoría + Elo FIDE */}
             <fieldset className="bg-[#0e3b26] p-5 rounded-2xl border border-emerald-700/60 transition-colors focus-within:border-amber-400">
               <legend className="text-sm sm:text-base font-bold text-white mb-1">
                 CATEGORÍA DE JUEGO <span className="text-red-400">*</span>
               </legend>
-              <span className="text-xs text-emerald-300 block mb-4 font-normal">
-                Selecciona tu categoría según tu edad y nivel
+              <span className="text-xs text-emerald-300 block mb-3 font-normal">
+                Selecciona tu categoría según tu edad y si cuentas con Elo FIDE
               </span>
+
+              <div className="mb-4 bg-emerald-950/75 p-3.5 rounded-xl border border-amber-400/40 flex items-center justify-between gap-3">
+                <label htmlFor="eloFideCheck" className="cursor-pointer flex-1">
+                  <span className="text-xs sm:text-sm font-bold text-amber-200 block">
+                    ¿Cuentas con Elo FIDE oficial?
+                  </span>
+                  <span className="text-[11px] text-emerald-300 block">
+                    Por reglamento, los jugadores con Elo FIDE deben inscribirse obligatoriamente en Categoría Libre.
+                  </span>
+                </label>
+                <input
+                  type="checkbox"
+                  id="eloFideCheck"
+                  data-testid="elo-fide-checkbox"
+                  checked={formData.tieneEloFide}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setFormData((prev) => ({
+                      ...prev,
+                      tieneEloFide: checked,
+                      categoria: checked ? 'Libre' : prev.categoria,
+                      esAficionado: checked ? false : prev.esAficionado,
+                    }));
+                  }}
+                  className="w-5 h-5 rounded text-amber-500 bg-emerald-950 border-emerald-700 focus:ring-amber-400 shrink-0 cursor-pointer"
+                />
+              </div>
 
               <div
                 className="space-y-3"
@@ -546,7 +573,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
               >
                 <div
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
-                    formData.categoria === 'Juvenil'
+                    formData.tieneEloFide
+                      ? 'bg-emerald-950/35 border-emerald-900 text-emerald-400 opacity-60 cursor-not-allowed'
+                      : formData.categoria === 'Juvenil'
                       ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
                       : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
                   }`}
@@ -556,11 +585,15 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                     type="radio"
                     name="categoria"
                     value="Juvenil"
+                    disabled={formData.tieneEloFide}
                     checked={formData.categoria === 'Juvenil'}
                     onChange={() => setFormData({ ...formData, categoria: 'Juvenil' })}
-                    className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer"
+                    className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer disabled:cursor-not-allowed"
                   />
-                  <label htmlFor="reg-cat-juvenil" className="flex-1 cursor-pointer">
+                  <label
+                    htmlFor="reg-cat-juvenil"
+                    className={`flex-1 ${formData.tieneEloFide ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                  >
                     <span className="flex items-center justify-between gap-2">
                       <span className="font-festive text-sm sm:text-base text-yellow-300 font-bold">
                         JUVENIL (INFANTIL-JUVENIL)
@@ -570,7 +603,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                       </span>
                     </span>
                     <span className="block text-xs text-emerald-300/90 mt-0.5">
-                      Nacidos a partir del {cutoffs.juvenilMinBirthSpanish}. Trofeos a los primeros 3 lugares.
+                      {formData.tieneEloFide
+                        ? 'No disponible para jugadores con Elo FIDE: debes inscribirte en Categoría Libre.'
+                        : `Nacidos a partir del ${cutoffs.juvenilMinBirthSpanish}. Premiación a los primeros 3 lugares.`}
                     </span>
                   </label>
                 </div>
@@ -601,7 +636,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                       </span>
                     </span>
                     <span className="block text-xs text-emerald-300/90 mt-0.5">
-                      Una sola categoría que reúne a jugadores ranqueados y aficionados. Disputa $2,500 en efectivo al 1.er lugar y premios al podio.
+                      Obligatoria para jugadores con Elo FIDE. Disputa $2,500 en efectivo al 1.er lugar y premios al podio.
                     </span>
                   </label>
                 </div>
@@ -623,25 +658,30 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
             <div className="space-y-3">
               <label
                 htmlFor="aficionadoCheck"
-                className="bg-[#0e3b26] p-4 rounded-2xl border border-emerald-700/60 flex items-center justify-between gap-3 cursor-pointer"
+                className={`bg-[#0e3b26] p-4 rounded-2xl border border-emerald-700/60 flex items-center justify-between gap-3 ${
+                  formData.tieneEloFide ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                }`}
               >
                 <div className="flex items-center gap-2.5">
                   <Award size={18} className="text-amber-400 shrink-0" aria-hidden="true" />
                   <div>
                     <span className="text-xs sm:text-sm font-bold text-white block">
-                      ¿Eres jugador aficionado (sin ranking oficial)?
+                      ¿Eres jugador aficionado (sin Elo FIDE)?
                     </span>
                     <span className="text-[11px] text-emerald-300">
-                      Participas por el Premio Especial al Mejor Aficionado de la categoría Libre
+                      {formData.tieneEloFide
+                        ? 'No aplica para jugadores con Elo FIDE oficial.'
+                        : 'Participas por el Premio Especial al Mejor Aficionado de la categoría Libre'}
                     </span>
                   </div>
                 </div>
                 <input
                   type="checkbox"
                   id="aficionadoCheck"
-                  checked={formData.esAficionado}
+                  disabled={formData.tieneEloFide}
+                  checked={formData.esAficionado && !formData.tieneEloFide}
                   onChange={(e) => setFormData({ ...formData, esAficionado: e.target.checked })}
-                  className="w-5 h-5 rounded text-amber-500 bg-emerald-950 border-emerald-700 focus:ring-amber-400 shrink-0"
+                  className="w-5 h-5 rounded text-amber-500 bg-emerald-950 border-emerald-700 focus:ring-amber-400 shrink-0 disabled:cursor-not-allowed"
                 />
               </label>
 
@@ -708,7 +748,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-200">
                       <span>
-                        Banco: <strong className="text-white">{config.banco}</strong> · Titular:{' '}
+                        Banco: <strong className="text-white">{config.banco}</strong> · Beneficiario / Titular:{' '}
                         <strong className="text-white">{config.titular}</strong>
                       </span>
                     </div>
@@ -736,8 +776,8 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                       </button>
                     </div>
                     <p className="text-[11px] text-emerald-300/90">
-                      También puedes subir foto de tu recibo de pago en efectivo hecho en{' '}
-                      <strong>Tatuajes Durango</strong>.
+                      También puedes subir foto de tu recibo de pago en efectivo hecho en sede{' '}
+                      <strong>frente a la Placita de Constitución</strong>.
                     </p>
                   </div>
                 )}

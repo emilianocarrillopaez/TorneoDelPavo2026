@@ -52,6 +52,7 @@ import {
   generateSecureFolio,
   toPublicParticipantPayload,
   normalizeEmailKey,
+  normalizeTournamentConfig,
   normalizeWhatsappKey,
   sha256Hex,
   calculateAgeAtTournament,
@@ -613,13 +614,18 @@ export function subscribeToConfig(
     docRef,
     (snapshot) => {
       if (snapshot.exists()) {
-        onUpdate({ ...DEFAULT_CONFIG, ...(snapshot.data() as Partial<TournamentConfig>) });
+        onUpdate(
+          normalizeTournamentConfig({
+            ...DEFAULT_CONFIG,
+            ...(snapshot.data() as Partial<TournamentConfig>),
+          })
+        );
       } else {
-        onUpdate(DEFAULT_CONFIG);
+        onUpdate(normalizeTournamentConfig(DEFAULT_CONFIG));
       }
     },
     (error) => {
-      onUpdate(DEFAULT_CONFIG);
+      onUpdate(normalizeTournamentConfig(DEFAULT_CONFIG));
       if (onError) onError(error);
     }
   );

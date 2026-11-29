@@ -190,22 +190,22 @@ export const CATEGORY_DETAILS: Record<
  * Los datos reales de pago y contacto viven únicamente en Firestore (/configuracion/general).
  */
 export const DEFAULT_CONFIG: TournamentConfig = {
-  titulo: 'Torneo del Pavo 2.0',
-  edicion: 'Edición 2.0',
+  titulo: 'Torneo del Pavo 2026',
+  edicion: 'Edición 2026',
   slogan: '¡Vivamos juntos la posada del ajedrez!',
   club: 'Club de Ajedrez Don Gonzalo',
   fecha: 'Sábado 19 de diciembre de 2026',
-  fechaIso: '2026-12-19T16:30:00-06:00',
-  hora: '16:30 horas (4:30 PM)',
+  fechaIso: '2026-12-19T16:00:00-06:00',
+  hora: '16:00 horas (4:00 PM)',
   lugar: 'Corredor Constitución, Zona Centro, Durango, Dgo.',
   referencia:
-    'A la altura de la placita de Constitución, entre las calles Aquiles Serdán y Coronado (frente a Tatuajes Durango)',
-  mapaUrl: 'https://maps.app.goo.gl/zk8y6hJt8R4jpUQZ8',
+    'A la altura de la placita de Constitución, entre las calles Aquiles Serdán y Coronado (frente a la Placita de Constitución)',
+  mapaUrl: 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6',
   costo: 200,
   cupoMaximo: 100,
   totalInscritos: 0,
-  fechaLimite: 'Sábado 19 de diciembre de 2026 a las 15:30 hrs',
-  fechaLimiteIso: '2026-12-19T15:30:00-06:00',
+  fechaLimite: 'Sábado 19 de diciembre de 2026 a las 15:00 hrs',
+  fechaLimiteIso: '2026-12-19T15:00:00-06:00',
   fechaCorteMayoriaEdad: '2008-12-19',
   fechaCorteJuvenil: '2007-12-19',
   habilitarListaEspera: true,
@@ -213,8 +213,8 @@ export const DEFAULT_CONFIG: TournamentConfig = {
     'Borrador sujeto a confirmación del Comité Organizador: Las inscripciones son personales e intransferibles una vez cerrado el registro. En caso de cancelación por causa de fuerza mayor del jugador antes de las 48 horas previas al evento, o en caso de reprogramación/suspensión oficial del torneo por causas climáticas o de sede, se podrá solicitar revisión de reembolso o transferencia de lugar contactando directamente al comité organizador con su folio y comprobante.',
   inscripcionesAbiertas: true,
   clabe: '000000000000000000',
-  banco: 'Configurar en Panel Admin',
-  titular: 'Comité Organizador (Configurar en Panel Admin)',
+  banco: 'Pendiente (configurar en Panel Admin)',
+  titular: 'Beneficiario pendiente (configurar en Panel Admin)',
   whatsappContacto: '0000000000',
   bolsaPremios: 'Más de $10,000 en premios',
   primerLugarEfectivo: '$2,500 en efectivo al 1.er Lugar',
@@ -227,8 +227,8 @@ export const DEFAULT_CONFIG: TournamentConfig = {
 • Premio especial al Mejor Aficionado de la categoría Libre.
 • Reconocimientos oficiales y sorpresas para los mejores jugadores de cada categoría.
 • Los premios y patrocinadores oficiales serán anunciados por los canales oficiales del Club de Ajedrez Don Gonzalo.`,
-  sistemaCompetenciaTexto: `• Sistema Suizo a 5 rondas a ritmo rápido: 10 minutos por jugador para toda la partida, con incremento de 3 segundos por jugada (10 min + 3 s).
-• (El número de rondas podría ajustarse según el número de participantes inscritos).
+  sistemaCompetenciaTexto: `• Sistema Suizo a 5 rondas o más (1 ronda adicional conforme al número de participantes) a ritmo rápido: 10 minutos por jugador para toda la partida, con incremento de 3 segundos por jugada (10 min + 3 s).
+• La organización podrá sumar una ronda adicional dependiendo del total de jugadores inscritos.
 • Tolerancia: Una vez iniciada cada ronda, se otorgará un tiempo máximo de tolerancia de 5 minutos. Si el jugador no se presenta en ese lapso, se declarará partida perdida por inasistencia.
 • Criterios de Desempate en estricto orden: 1. Puntos acumulados, 2. Buchholz, 3. Buchholz mediano, 4. Partida individual, 5. Mayor número de victorias, 6. Sonneborn-Berger.
 • Arbitraje: Designado por el comité organizador.`,

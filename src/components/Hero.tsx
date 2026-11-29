@@ -15,6 +15,7 @@ import {
 import { TournamentConfig } from '../types/tournament';
 import { EventCountdown } from './EventCountdown';
 import { useFocusTrap } from '../hooks/useFocusTrap';
+import { buildEventIcsDataUri, buildGoogleCalendarUrl } from '../utils/tournamentUtils';
 
 interface HeroProps {
   config: TournamentConfig;
@@ -113,14 +114,16 @@ export const Hero: React.FC<HeroProps> = ({
         <div className="text-center mb-6">
           <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-red-950/80 border border-red-500/50 text-red-200 text-xs sm:text-sm font-semibold mb-3 shadow-inner">
             <Sparkles size={14} className="text-amber-400" aria-hidden="true" />
-            <span className="font-festive text-yellow-300">VÍSPERAS NAVIDEÑAS · EDICIÓN 2.0</span>
+            <span className="font-festive text-yellow-300">
+              VÍSPERAS NAVIDEÑAS · {(config.edicion || 'Edición 2026').toUpperCase()}
+            </span>
             <span className="hidden sm:inline text-red-400">·</span>
             <span>¡Vivamos juntos la posada del ajedrez!</span>
             <Sparkles size={14} className="text-amber-400" aria-hidden="true" />
           </div>
 
           <h1 className="font-festive text-4xl sm:text-6xl md:text-7xl lg:text-8xl tracking-tight text-amber-300 drop-shadow-[0_4px_10px_rgba(0,0,0,0.9)] uppercase leading-none mb-2">
-            {config.titulo || 'TORNEO DEL PAVO 2.0'}
+            {config.titulo || 'TORNEO DEL PAVO 2026'}
           </h1>
 
           <p className="font-round text-base sm:text-xl md:text-2xl text-emerald-200 max-w-3xl mx-auto font-medium">
@@ -163,18 +166,27 @@ export const Hero: React.FC<HeroProps> = ({
 
         {/* Live Event Countdown Timer */}
         <EventCountdown
-          targetIso={config.fechaIso || '2026-12-19T16:30:00-06:00'}
+          targetIso={config.fechaIso || '2026-12-19T16:00:00-06:00'}
           fechaLabel={config.fecha}
           horaLabel={config.hora}
+          calendarUrl={buildGoogleCalendarUrl(config)}
+          icsDataUri={buildEventIcsDataUri(config)}
         />
 
         {/* Yellow Highlight Banner */}
         <div className="max-w-3xl mx-auto mb-10 transform -rotate-0.5 hover:rotate-0 transition-transform">
           <div className="bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-300 text-emerald-950 p-4 sm:p-5 rounded-2xl shadow-[0_10px_25px_rgba(0,0,0,0.4)] border-4 border-yellow-200 flex flex-col sm:flex-row items-center justify-around gap-4 text-center">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-emerald-900 text-amber-300 flex items-center justify-center shrink-0 shadow">
+              <a
+                href={buildGoogleCalendarUrl(config)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Agendar torneo en calendario de Google / Android"
+                title="Agendar en tu calendario"
+                className="w-10 h-10 rounded-full bg-emerald-900 hover:bg-emerald-800 text-amber-300 flex items-center justify-center shrink-0 shadow transition-transform hover:scale-105"
+              >
                 <Calendar size={22} aria-hidden="true" />
-              </div>
+              </a>
               <div className="text-left">
                 <span className="block font-festive text-xs uppercase text-emerald-900 tracking-wider">
                   Fecha & Horario Oficial
@@ -182,7 +194,28 @@ export const Hero: React.FC<HeroProps> = ({
                 <span className="font-festive text-lg sm:text-xl font-black text-emerald-950 block leading-tight">
                   {config.fecha}
                 </span>
-                <span className="text-xs sm:text-sm font-bold text-emerald-800">{config.hora}</span>
+                <span className="text-xs sm:text-sm font-bold text-emerald-800 block">
+                  {config.hora}
+                </span>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  <a
+                    href={buildGoogleCalendarUrl(config)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-extrabold text-emerald-950 underline hover:text-emerald-800"
+                  >
+                    <Calendar size={11} aria-hidden="true" />
+                    <span>Agendar en Android / Google</span>
+                  </a>
+                  <span className="text-emerald-900/40 text-[10px]">|</span>
+                  <a
+                    href={buildEventIcsDataUri(config)}
+                    download="Torneo_del_Pavo_2026.ics"
+                    className="text-[11px] font-bold text-emerald-900 underline hover:text-emerald-950"
+                  >
+                    .ICS
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -200,7 +233,7 @@ export const Hero: React.FC<HeroProps> = ({
                   {config.lugar || 'Corredor Constitución'}
                 </span>
                 <span className="text-xs sm:text-sm font-bold text-emerald-800">
-                  {config.referencia || 'Placita Constitución (frente a Tatuajes Durango)'}
+                  {config.referencia || 'Frente a la Placita de Constitución'}
                 </span>
               </div>
             </div>
@@ -218,7 +251,7 @@ export const Hero: React.FC<HeroProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowPosterModal(true)}
-                  aria-label="Ampliar cartel oficial del Torneo del Pavo 2.0"
+                  aria-label="Ampliar cartel oficial del Torneo del Pavo 2026"
                   className="relative block w-full rounded-xl overflow-hidden cursor-pointer text-left"
                 >
                   <img
@@ -321,7 +354,7 @@ export const Hero: React.FC<HeroProps> = ({
                   10 min + 3 s
                 </span>
                 <span className="text-xs text-emerald-300/80 block mt-0.5">
-                  Suizo a 5 rondas · Rápido
+                  Suizo a 5 rondas o más · Rápido
                 </span>
               </div>
             </div>
@@ -408,7 +441,7 @@ export const Hero: React.FC<HeroProps> = ({
             </button>
             <img
               src="/img/cartel-2026.webp"
-              alt="Cartel Oficial del Torneo del Pavo 2.0 en Durango"
+              alt="Cartel Oficial del Torneo del Pavo 2026 en Durango"
               width={800}
               height={1111}
               decoding="async"

@@ -19,7 +19,7 @@ export const PrizesSection: React.FC<PrizesSectionProps> = ({ config: _config })
           </h2>
           <div className="w-24 h-1 bg-amber-400 mx-auto mt-3 rounded-full" />
           <p className="mt-3 text-emerald-200 text-sm sm:text-base font-round">
-            ¡Más de $10,000 MXN en premios, $2,500 en efectivo al campeón, pavos navideños y tarjetas de regalo de patrocinadores!
+            ¡Más de $10,000 MXN en premios, $2,500 en efectivo al campeón y tarjetas de regalo de patrocinadores!
           </p>
         </div>
 
@@ -43,7 +43,7 @@ export const PrizesSection: React.FC<PrizesSectionProps> = ({ config: _config })
                 </p>
                 <p className="flex items-start gap-2">
                   <CheckCircle2 size={16} className="text-emerald-950 shrink-0 mt-0.5" />
-                  <span>Se premiará a los <strong>primeros 3 lugares</strong> de cada categoría (podio con trofeos y reconocimientos).</span>
+                  <span>Se premiará a los <strong>primeros 3 lugares</strong> de cada categoría (premiación oficial y reconocimientos).</span>
                 </p>
                 <p className="flex items-start gap-2">
                   <CheckCircle2 size={16} className="text-emerald-950 shrink-0 mt-0.5" />

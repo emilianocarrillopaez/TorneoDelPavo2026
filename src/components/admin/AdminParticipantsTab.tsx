@@ -1235,7 +1235,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                   waitlist.map((entry) => {
                     const waHref = formatWhatsAppUrl(
                       entry.whatsapp,
-                      `¡Hola ${entry.nombre}! Se liberó un lugar para el Torneo del Pavo 2.0 (folio de espera ${entry.folio}).`
+                      `¡Hola ${entry.nombre}! Se liberó un lugar para el Torneo del Pavo 2026 (folio de espera ${entry.folio}).`
                     );
                     return (
                       <tr key={entry.id} className="hover:bg-emerald-900/35">

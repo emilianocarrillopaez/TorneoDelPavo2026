@@ -7,6 +7,8 @@ interface EventCountdownProps {
   targetIso: string;
   fechaLabel?: string;
   horaLabel?: string;
+  calendarUrl?: string;
+  icsDataUri?: string;
 }
 
 interface TimeTileProps {
@@ -63,7 +65,9 @@ const TimeTile: React.FC<TimeTileProps> = ({ value, label, highlight, reduceMoti
 export const EventCountdown: React.FC<EventCountdownProps> = ({
   targetIso,
   fechaLabel = 'Sábado 19 de diciembre de 2026',
-  horaLabel = '16:30 hrs',
+  horaLabel = '16:00 hrs',
+  calendarUrl,
+  icsDataUri,
 }) => {
   const reduceMotion = useMemo(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
@@ -113,11 +117,37 @@ export const EventCountdown: React.FC<EventCountdownProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center justify-center sm:justify-end gap-1.5 text-xs text-emerald-200 font-semibold">
-          <Calendar size={14} className="text-amber-300 shrink-0" />
-          <span>
-            {fechaLabel} · {horaLabel}
-          </span>
+        <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 text-xs text-emerald-200 font-semibold">
+          {calendarUrl ? (
+            <a
+              href={calendarUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Agendar en tu calendario"
+              className="inline-flex items-center gap-1.5 text-emerald-100 hover:text-amber-300 underline decoration-amber-400/50 transition-colors"
+            >
+              <Calendar size={14} className="text-amber-300 shrink-0" aria-hidden="true" />
+              <span>
+                {fechaLabel} · {horaLabel}
+              </span>
+            </a>
+          ) : (
+            <div className="inline-flex items-center gap-1.5">
+              <Calendar size={14} className="text-amber-300 shrink-0" aria-hidden="true" />
+              <span>
+                {fechaLabel} · {horaLabel}
+              </span>
+            </div>
+          )}
+          {icsDataUri && (
+            <a
+              href={icsDataUri}
+              download="Torneo_del_Pavo_2026.ics"
+              className="px-2 py-0.5 rounded-md bg-emerald-900/80 hover:bg-amber-400 hover:text-emerald-950 text-[10px] font-bold text-amber-300 border border-amber-400/40 transition-colors"
+            >
+              Agendar (.ics)
+            </a>
+          )}
         </div>
       </div>
 

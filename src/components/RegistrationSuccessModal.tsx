@@ -66,7 +66,7 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
 
   const isPlaceholder = isPlaceholderPaymentConfig(config);
   const whatsappMessage = [
-    `Hola! Me acabo de registrar al ${config.titulo || 'Torneo del Pavo 2.0'}.`,
+    `Hola! Me acabo de registrar al ${config.titulo || 'Torneo del Pavo 2026'}.`,
     `*Folio:* ${participant.folio}`,
     `*Nombre:* ${participant.nombre}`,
     `*Categoría:* ${participant.categoria}`,
@@ -114,7 +114,7 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
             id="success-modal-title"
             className="font-festive text-2xl sm:text-3xl text-yellow-300 uppercase"
           >
-            ¡BIENVENIDO AL {config.titulo || 'TORNEO DEL PAVO 2.0'}!
+            ¡BIENVENIDO AL {config.titulo || 'TORNEO DEL PAVO 2026'}!
           </h3>
           <p className="text-emerald-200 text-xs sm:text-sm mt-1">
             Tu lugar ha sido registrado y tu recibo de pago fue enviado de forma privada al comité para su validación.

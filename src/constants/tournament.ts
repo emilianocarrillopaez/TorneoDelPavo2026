@@ -19,10 +19,10 @@ export const PRIVACY_NOTICE_VERSION = '2026-11-v1';
  * Cambia a `false` si el comité organizador decide mostrar nombres completos en el padrón público.
  * Con `true`, se almacena el nombre abreviado en `/participantes_publicos` para mayor privacidad.
  */
-export const MASK_PUBLIC_LAST_NAMES = true;
+export const MASK_PUBLIC_LAST_NAMES = false;
 
-export const DEFAULT_EVENT_ISO = '2026-12-19T16:30:00-06:00';
-export const DEFAULT_DEADLINE_ISO = '2026-12-19T15:30:00-06:00';
+export const DEFAULT_EVENT_ISO = '2026-12-19T16:00:00-06:00';
+export const DEFAULT_DEADLINE_ISO = '2026-12-19T15:00:00-06:00';
 
 export const ALLOWED_RECEIPT_MIME_TYPES = [
   'image/jpeg',
@@ -46,8 +46,8 @@ export const CLABE_18_REGEX = /^[0-9]{18}$/;
 
 export const PLACEHOLDER_PAYMENT_VALUES = {
   CLABE: '000000000000000000',
-  BANCO: 'Configurar en Panel Admin',
-  TITULAR: 'Comité Organizador (Configurar en Panel Admin)',
+  BANCO: 'Pendiente (configurar en Panel Admin)',
+  TITULAR: 'Beneficiario pendiente (configurar en Panel Admin)',
   WHATSAPP: '0000000000',
 } as const;
 
