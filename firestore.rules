@@ -305,7 +305,8 @@ service cloud.firestore {
           'fechaCorteJuvenil', 'habilitarListaEspera', 'politicaDevolucionTexto',
           'inscripcionesAbiertas', 'clabe', 'banco', 'titular', 'whatsappContacto',
           'bolsaPremios', 'primerLugarEfectivo', 'presidente', 'vicepresidente',
-          'premiacionTexto', 'sistemaCompetenciaTexto', 'transitoriosTexto', 'indicacionesPago'
+          'premiacionTexto', 'sistemaCompetenciaTexto', 'transitoriosTexto', 'indicacionesPago',
+          'conceptoTransferencia'
         ])
         && data.keys().hasAll(['titulo', 'fecha', 'costo', 'cupoMaximo', 'inscripcionesAbiertas'])
         && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 150
@@ -322,7 +323,8 @@ service cloud.firestore {
         && (!('habilitarListaEspera' in data) || data.habilitarListaEspera is bool)
         && (!('politicaDevolucionTexto' in data) || (data.politicaDevolucionTexto is string && data.politicaDevolucionTexto.size() <= 2000))
         && (!('whatsappContacto' in data) || (data.whatsappContacto is string && data.whatsappContacto.size() <= 20))
-        && (!('clabe' in data) || (data.clabe is string && data.clabe.size() <= 30));
+        && (!('clabe' in data) || (data.clabe is string && data.clabe.size() <= 30))
+        && (!('conceptoTransferencia' in data) || (data.conceptoTransferencia is string && data.conceptoTransferencia.size() <= 500));
     }
 
     function isValidSponsor(data) {

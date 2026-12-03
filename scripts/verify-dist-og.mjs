@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { resolveSiteUrl } from './site-config.mjs';
+import { resolveFbAppId, resolveSiteUrl, validateFbAppId } from './site-config.mjs';
 
 export const OG_IMAGE_REL_PATH = 'img/og-convocatoria-v3.jpg';
 export const OLD_OG_IMAGE_REL_PATHS = ['img/cartel-2026-og.jpg', 'img/og-convocatoria-v2.jpg'];
@@ -159,8 +159,15 @@ export function extractMetaTags(html) {
 
 /**
  * Valida las etiquetas Open Graph, Twitter Card y JSON-LD dentro del HTML compilado.
+ * @param {string} html
+ * @param {string} expectedSiteUrl
+ * @param {{ strict?: boolean; expectedFbAppId?: string }} [options]
  */
-export function assertValidShareMetaInHtml(html, expectedSiteUrl, { strict = true } = {}) {
+export function assertValidShareMetaInHtml(
+  html,
+  expectedSiteUrl,
+  { strict = true, expectedFbAppId = undefined } = {}
+) {
   if (!html || typeof html !== 'string') {
     throw new Error('❌ Error de compilación: El HTML compilado está vacío o es inválido.');
   }
@@ -254,6 +261,30 @@ export function assertValidShareMetaInHtml(html, expectedSiteUrl, { strict = tru
     throw new Error('❌ Error de compilación: "twitter:card" debe ser "summary_large_image".');
   }
 
+  const fbAppIdTags = byProperty('fb:app_id');
+  if (fbAppIdTags.length > 1) {
+    throw new Error(
+      `❌ Error de compilación: Se esperaba como máximo 1 etiqueta "fb:app_id" en dist/index.html y se encontraron ${fbAppIdTags.length}.`
+    );
+  }
+  if (fbAppIdTags.length === 1) {
+    const check = validateFbAppId(fbAppIdTags[0].content);
+    if (!check.valid) {
+      throw new Error(
+        `❌ Error de compilación: La etiqueta "fb:app_id" en dist/index.html es inválida (${check.reason}).`
+      );
+    }
+    if (expectedFbAppId && check.appId !== expectedFbAppId) {
+      throw new Error(
+        `❌ Error de compilación: "fb:app_id" debe coincidir con "${expectedFbAppId}" (actual: "${check.appId}").`
+      );
+    }
+  } else if (expectedFbAppId) {
+    throw new Error(
+      `❌ Error de compilación: Se configuró fbAppId/VITE_FB_APP_ID ("${expectedFbAppId}") pero falta la etiqueta "fb:app_id" en dist/index.html.`
+    );
+  }
+
   // Validar JSON-LD SportsEvent
   const jsonLdMatch = html.match(
     /<script[^>]*id=["']sports-event-jsonld["'][^>]*>([\s\S]*?)<\/script>/i
@@ -287,11 +318,12 @@ export function assertValidShareMetaInHtml(html, expectedSiteUrl, { strict = tru
 
 /**
  * Ejecuta la verificación completa sobre dist/.
- * @param {{ distDir?: string; expectedSiteUrl?: string; strict?: boolean }} [options]
+ * @param {{ distDir?: string; expectedSiteUrl?: string; expectedFbAppId?: string; strict?: boolean }} [options]
  */
 export function verifyBuiltShareArtifacts({
   distDir = path.resolve(process.cwd(), 'dist'),
   expectedSiteUrl = undefined,
+  expectedFbAppId = resolveFbAppId(),
   strict = true,
 } = {}) {
   const siteUrl = expectedSiteUrl || resolveSiteUrl({ strict });
@@ -314,9 +346,12 @@ export function verifyBuiltShareArtifacts({
   }
 
   const html = fs.readFileSync(distHtmlPath, 'utf8');
-  const { expectedImageUrl } = assertValidShareMetaInHtml(html, siteUrl, { strict });
+  const { expectedImageUrl } = assertValidShareMetaInHtml(html, siteUrl, {
+    strict,
+    expectedFbAppId,
+  });
 
-  return { imageStats, expectedImageUrl, siteUrl };
+  return { imageStats, expectedImageUrl, siteUrl, fbAppId: expectedFbAppId };
 }
 
 const isEntrypoint =

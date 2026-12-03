@@ -941,3 +941,29 @@ test('V34 (3.3): operaciones admin fragmentadas en lotes seguros (10, 25, 50 y 1
   }
 });
 
+test('V35: admin puede guardar conceptoTransferencia válido (<= 500 caracteres) y valor > 500 caracteres es rechazado', async () => {
+  const adminDb = testEnv
+    .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
+    .firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+  const configRefAdmin = doc(adminDb, 'configuracion', 'general');
+  const configRefAnon = doc(anonDb, 'configuracion', 'general');
+
+  // Admin guarda leyenda válida y cadena vacía (para ocultar)
+  await assertSucceeds(
+    updateDoc(configRefAdmin, {
+      conceptoTransferencia:
+        'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
+    })
+  );
+  await assertSucceeds(updateDoc(configRefAdmin, { conceptoTransferencia: 'A'.repeat(500) }));
+  await assertSucceeds(updateDoc(configRefAdmin, { conceptoTransferencia: '' }));
+
+  // Valor mayor a 500 caracteres o tipo no string debe fallar
+  await assertFails(updateDoc(configRefAdmin, { conceptoTransferencia: 'A'.repeat(501) }));
+  await assertFails(updateDoc(configRefAdmin, { conceptoTransferencia: 12345 }));
+
+  // Usuario anónimo no puede modificar conceptoTransferencia
+  await assertFails(updateDoc(configRefAnon, { conceptoTransferencia: 'Hack' }));
+});
+

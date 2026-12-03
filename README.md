@@ -117,4 +117,5 @@ bun audit --audit-level=high
 4. **Limpia la caché tras desplegar:**
    - **Facebook / Meta:** abre el [Sharing Debugger de Facebook](https://developers.facebook.com/tools/debug/), pega la URL pública del sitio y pulsa **Scrape Again**.
    - **WhatsApp:** envíate el enlace del sitio en un chat de prueba (o espera unos minutos tras actualizar el nombre del archivo) para confirmar que muestra la nueva tarjeta.
+5. **Aviso `fb:app_id` en Facebook Sharing Debugger (opcional):** Meta muestra el aviso informativo de `fb:app_id` si aún no vinculaste una app de Meta for Developers, pero la vista previa funciona normalmente sin él. Si deseas eliminar ese aviso (y evitar errores por IDs falsos), crea una app gratuita en `developers.facebook.com/apps` y agrega `"fbAppId": "<TU_ID_NUMERICO>"` en `site.config.json` (o `VITE_FB_APP_ID`) antes de compilar.
 

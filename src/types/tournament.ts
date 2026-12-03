@@ -143,6 +143,7 @@ export interface TournamentConfig {
   sistemaCompetenciaTexto: string;
   transitoriosTexto: string;
   indicacionesPago: string;
+  conceptoTransferencia?: string;
 }
 
 export interface Sponsor {
@@ -237,6 +238,8 @@ export const DEFAULT_CONFIG: TournamentConfig = {
 • Los participantes deberán traer su propio ajedrez y reloj, en caso de contar con ellos. El Comité no se hace responsable por la falta de estos materiales.
 • "Fomentando el pensamiento, la estrategia y la sana competencia."`,
   indicacionesPago: `Realiza tu aportación de $200.00 MXN en efectivo en sede autorizada o por transferencia bancaria SPEI a la cuenta oficial configurada por el comité. Sube la foto o captura de tu comprobante de pago al momento de inscribirte.`,
+  conceptoTransferencia:
+    'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
 };
 
 function createSponsorBadgeSvg(

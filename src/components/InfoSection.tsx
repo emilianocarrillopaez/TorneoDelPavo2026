@@ -11,7 +11,7 @@ import {
   Award,
   AlertTriangle,
 } from 'lucide-react';
-import { TournamentConfig } from '../types/tournament';
+import { TournamentConfig, DEFAULT_CONFIG } from '../types/tournament';
 import {
   safeHttpUrl,
   formatWhatsAppUrl,
@@ -45,6 +45,8 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
   const googleCalendarUrl = buildGoogleCalendarUrl(config);
   const eventIcsDataUri = buildEventIcsDataUri(config);
   const paymentBlocked = isPlaceholderPaymentConfig(config);
+  const leyendaConcepto =
+    config.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? '';
   const safeWhatsappHref = formatWhatsAppUrl(
     config.whatsappContacto,
     `Hola! Me registré al ${config.titulo || 'Torneo del Pavo 2026'} y quiero enviar mi comprobante de pago de $${config.costo} MXN.`
@@ -301,6 +303,20 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                       </span>
                     )}
                   </div>
+
+                  {leyendaConcepto.trim() && (
+                    <div
+                      data-testid="info-transfer-concept"
+                      className="bg-emerald-950/70 border border-emerald-800/80 rounded-xl p-2.5 space-y-1"
+                    >
+                      <span className="text-[11px] font-bold text-amber-300 block">
+                        Concepto de transferencia
+                      </span>
+                      <p className="text-[11px] text-emerald-200 whitespace-pre-line leading-relaxed">
+                        {leyendaConcepto}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
 

@@ -195,6 +195,21 @@ test.describe('Torneo del Pavo 2026 - Flujos E2E críticos contra emulador', () 
   }) => {
     await page.goto('/', { waitUntil: 'load' });
 
+    // Leyenda de concepto de transferencia visible con texto por defecto junto a la CLABE
+    await expect(page.locator('[data-testid="info-transfer-concept"]')).toContainText('PAVO-EMILIANOP');
+    await expect(page.locator('[data-testid="form-transfer-concept"]')).toContainText('PAVO-EMILIANOP');
+
+    // Leyenda personalizada desde Firestore se refleja en la página pública y en el formulario
+    await patchDoc('configuracion', 'general', {
+      conceptoTransferencia: 'Concepto E2E: PAVO + NOMBRE',
+    });
+    await expect(page.locator('[data-testid="info-transfer-concept"]')).toContainText(
+      'Concepto E2E: PAVO + NOMBRE'
+    );
+    await expect(page.locator('[data-testid="form-transfer-concept"]')).toContainText(
+      'Concepto E2E: PAVO + NOMBRE'
+    );
+
     // Archivo inválido (.txt) y demasiado grande (> 8 MB) rechazados con aviso
     await page.locator('[data-testid="receipt-file-input"]').setInputFiles({
       name: 'falso.txt',
@@ -337,6 +352,8 @@ test.describe('Torneo del Pavo 2026 - Flujos E2E críticos contra emulador', () 
     await page.reload({ waitUntil: 'load' });
     await expect(page.locator('[data-testid="payment-placeholder-blocked"]')).toBeVisible();
     await expect(page.locator('[data-testid="submit-registration-btn"]')).toBeDisabled();
+    await expect(page.locator('[data-testid="info-transfer-concept"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="form-transfer-concept"]')).toHaveCount(0);
   });
 
   test('Flujo 6: Admin no autorizado recibe mensaje claro; admin autorizado valida pago, abre recibo PDF en visor sandbox, edita, exporta, usa papelera, purga y anonimiza', async ({

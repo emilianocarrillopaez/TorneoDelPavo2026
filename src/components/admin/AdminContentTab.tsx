@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { TournamentConfig } from '../../types/tournament';
+import { TournamentConfig, DEFAULT_CONFIG } from '../../types/tournament';
 import {
   updateTournamentConfig,
   restoreDefaultConfigAndSponsors,
@@ -431,6 +431,26 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-amber-200 font-mono"
               />
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="cfg-conceptoTransferencia"
+              className="text-emerald-300 font-bold block mb-1"
+            >
+              Concepto de transferencia (leyenda pública)
+            </label>
+            <textarea
+              id="cfg-conceptoTransferencia"
+              rows={3}
+              maxLength={500}
+              value={form.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? ''}
+              onChange={(e) => setForm({ ...form, conceptoTransferencia: e.target.value })}
+              className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
+            />
+            <p className="text-[11px] text-emerald-300/80 mt-1">
+              Este texto se muestra junto a la CLABE en la página pública y en el formulario.
+            </p>
           </div>
         </div>
 

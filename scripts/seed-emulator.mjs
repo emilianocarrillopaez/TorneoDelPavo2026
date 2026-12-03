@@ -178,6 +178,8 @@ async function main() {
     primerLugarEfectivo: '$2,500 MXN',
     presidente: 'Eduardo Roqueta',
     vicepresidente: 'Emiliano Carrillo',
+    conceptoTransferencia:
+      'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
   });
 
   // Administradores de prueba

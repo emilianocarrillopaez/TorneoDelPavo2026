@@ -165,7 +165,8 @@
         "premiacionTexto": { "type": "string", "maxLength": 2000 },
         "sistemaCompetenciaTexto": { "type": "string", "maxLength": 2000 },
         "transitoriosTexto": { "type": "string", "maxLength": 2000 },
-        "indicacionesPago": { "type": "string", "maxLength": 1000 }
+        "indicacionesPago": { "type": "string", "maxLength": 1000 },
+        "conceptoTransferencia": { "type": "string", "maxLength": 500 }
       },
       "required": ["titulo", "fecha", "costo", "cupoMaximo", "inscripcionesAbiertas"]
     },

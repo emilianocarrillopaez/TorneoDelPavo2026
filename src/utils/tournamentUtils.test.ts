@@ -697,6 +697,34 @@ test('site-config.mjs resolves VITE_SITE_URL > site.config.json, enforces strict
       }),
       'http://localhost:3000'
     );
+
+    // 5. resolveFbAppId es opcional y valida formato numérico estricto
+    const { resolveFbAppId } = await import('../../scripts/site-config.mjs');
+    assert.equal(resolveFbAppId({ envFbAppId: undefined, configPath, allowEnvFiles: false }), undefined);
+    assert.equal(
+      resolveFbAppId({ envFbAppId: '123456789012345', configPath, allowEnvFiles: false }),
+      '123456789012345'
+    );
+
+    const fbConfigPath = path.join(tmpRoot, 'fb-site.config.json');
+    fs.writeFileSync(
+      fbConfigPath,
+      JSON.stringify({ siteUrl: expectedRepoUrl, workerName: repoConfig.workerName, fbAppId: '987654321098765' }),
+      'utf8'
+    );
+    assert.equal(
+      resolveFbAppId({ envFbAppId: '', configPath: fbConfigPath, allowEnvFiles: false }),
+      '987654321098765'
+    );
+
+    assert.throws(
+      () => resolveFbAppId({ envFbAppId: 'no-es-numero', configPath, allowEnvFiles: false }),
+      /VITE_FB_APP_ID/
+    );
+    assert.throws(
+      () => resolveFbAppId({ envFbAppId: '000000000000', configPath, allowEnvFiles: false }),
+      /ceros/
+    );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
@@ -1299,11 +1327,34 @@ test('verify-dist-og validates public/img/og-convocatoria-v3.jpg (baseline SOF0)
     fs.mkdirSync(path.join(fakeDist, 'img'), { recursive: true });
     fs.copyFileSync(realImagePath, path.join(fakeDist, OG_IMAGE_REL_PATH));
     fs.writeFileSync(path.join(fakeDist, 'index.html'), validHtml, 'utf8');
-    const verified = verifyBuiltShareArtifacts({ distDir: fakeDist, expectedSiteUrl: siteUrl });
+    const verified = verifyBuiltShareArtifacts({
+      distDir: fakeDist,
+      expectedSiteUrl: siteUrl,
+      expectedFbAppId: undefined,
+    });
     assert.equal(verified.expectedImageUrl, expectedImg);
     assert.equal(verified.imageStats.width, 1200);
     assert.equal(verified.imageStats.height, 630);
     assert.equal(verified.imageStats.isProgressive, false);
+
+    // 9. Valida fb:app_id cuando está configurado y rechaza duplicados o vacíos
+    const withFbAppId = validHtml.replace(
+      '<meta property="og:locale" content="es_MX" />',
+      '<meta property="og:locale" content="es_MX" />\n      <meta property="fb:app_id" content="123456789012345" />'
+    );
+    assert.equal(
+      assertValidShareMetaInHtml(withFbAppId, siteUrl, { expectedFbAppId: '123456789012345' }).expectedImageUrl,
+      expectedImg
+    );
+    const emptyFbAppId = validHtml.replace(
+      '<meta property="og:locale" content="es_MX" />',
+      '<meta property="og:locale" content="es_MX" />\n      <meta property="fb:app_id" content="" />'
+    );
+    assert.throws(() => assertValidShareMetaInHtml(emptyFbAppId, siteUrl), /fb:app_id.*inválida/);
+    assert.throws(
+      () => assertValidShareMetaInHtml(validHtml, siteUrl, { expectedFbAppId: '123456789012345' }),
+      /falta la etiqueta "fb:app_id"/
+    );
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

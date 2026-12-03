@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { TournamentCategory, TournamentConfig } from '../types/tournament';
+import { TournamentCategory, TournamentConfig, DEFAULT_CONFIG } from '../types/tournament';
 import { RegistrationSuccessModal } from './RegistrationSuccessModal';
 import { PrivacyNoticeModal } from './PrivacyNoticeModal';
 import { useRegistrationForm } from '../hooks/useRegistrationForm';
@@ -53,6 +53,8 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
   const reviewDialogRef = useRef<HTMLDivElement>(null);
 
   const paymentBlocked = isPlaceholderPaymentConfig(config);
+  const leyendaConcepto =
+    config.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? '';
   const eventParts = extractEventDateParts(config.fechaIso);
   const cutoffs = deriveAgeCutoffs(config.fechaIso);
 
@@ -775,6 +777,19 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                         )}
                       </button>
                     </div>
+                    {leyendaConcepto.trim() && (
+                      <div
+                        data-testid="form-transfer-concept"
+                        className="bg-emerald-950/70 border border-emerald-800/80 rounded-lg p-2.5 space-y-1"
+                      >
+                        <span className="text-[11px] font-bold text-amber-300 block">
+                          Concepto de transferencia
+                        </span>
+                        <p className="text-[11px] text-emerald-200 whitespace-pre-line leading-relaxed">
+                          {leyendaConcepto}
+                        </p>
+                      </div>
+                    )}
                     <p className="text-[11px] text-emerald-300/90">
                       También puedes subir foto de tu recibo de pago en efectivo hecho en sede{' '}
                       <strong>frente a la Placita de Constitución</strong>.

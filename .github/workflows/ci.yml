@@ -75,6 +75,7 @@ jobs:
         shell: bash
         env:
           VITE_SITE_URL: ${{ vars.VITE_SITE_URL }}
+          VITE_FB_APP_ID: ${{ vars.VITE_FB_APP_ID }}
           VITE_APP_ENV: production
           STRICT_SITE_URL: '1'
         run: |
@@ -82,6 +83,8 @@ jobs:
           bun run build 2>&1 | tee reports/build.txt
 
       - name: Validar artefactos generados para Cloudflare
+        env:
+          VITE_FB_APP_ID: ${{ vars.VITE_FB_APP_ID }}
         run: |
           test -f dist/_headers
           test -f dist/robots.txt

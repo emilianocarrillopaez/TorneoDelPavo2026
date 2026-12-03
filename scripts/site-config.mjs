@@ -32,7 +32,7 @@ function readEnvFileVar(key, cwd = process.cwd()) {
 
 /**
  * @param {string} [configPath]
- * @returns {{ siteUrl?: string; workerName?: string }}
+ * @returns {{ siteUrl?: string; workerName?: string; fbAppId?: string }}
  */
 export function readSiteConfig(configPath = DEFAULT_SITE_CONFIG_PATH) {
   if (!configPath || !fs.existsSync(configPath)) return {};
@@ -48,6 +48,7 @@ export function readSiteConfig(configPath = DEFAULT_SITE_CONFIG_PATH) {
   return {
     siteUrl: typeof parsed?.siteUrl === 'string' ? parsed.siteUrl.trim() : undefined,
     workerName: typeof parsed?.workerName === 'string' ? parsed.workerName.trim() : undefined,
+    fbAppId: typeof parsed?.fbAppId === 'string' ? parsed.fbAppId.trim() : undefined,
   };
 }
 
@@ -244,4 +245,81 @@ export function resolveSiteUrl(options = {}) {
     `⚠️  Ni VITE_SITE_URL ni site.config.json tienen URL definida; usando respaldo local de desarrollo ${devFallback}.`
   );
   return devFallback;
+}
+
+/**
+ * Valida un Facebook / Meta App ID opcional (solo dígitos reales de 10 a 22 cifras, nunca ceros ni marcadores).
+ * @param {string} rawAppId
+ * @returns {{ valid: boolean; appId: string; reason?: string }}
+ */
+export function validateFbAppId(rawAppId) {
+  const value = typeof rawAppId === 'string' ? rawAppId.trim() : '';
+  if (!value) {
+    return { valid: false, appId: '', reason: 'está vacío' };
+  }
+  if (!/^\d{10,22}$/.test(value)) {
+    return {
+      valid: false,
+      appId: '',
+      reason: 'debe ser un ID numérico válido de Meta/Facebook (10 a 22 dígitos)',
+    };
+  }
+  if (/^0+$/.test(value)) {
+    return { valid: false, appId: '', reason: 'no puede ser una cadena de ceros' };
+  }
+  return { valid: true, appId: value };
+}
+
+/**
+ * Resuelve el fb:app_id opcional desde `VITE_FB_APP_ID` o `site.config.json` ("fbAppId").
+ * Devuelve `undefined` si no está configurado; lanza error si tiene un formato inválido.
+ * @param {{
+ *   envFbAppId?: string;
+ *   configPath?: string;
+ *   allowEnvFiles?: boolean;
+ *   env?: NodeJS.ProcessEnv;
+ * }} [options]
+ * @returns {string | undefined}
+ */
+export function resolveFbAppId(options = {}) {
+  const {
+    envFbAppId,
+    configPath = DEFAULT_SITE_CONFIG_PATH,
+    allowEnvFiles = true,
+    env = process.env,
+  } = options;
+
+  const hasExplicitArg = Object.prototype.hasOwnProperty.call(options, 'envFbAppId');
+  const rawFromEnv = hasExplicitArg ? envFbAppId : env?.VITE_FB_APP_ID;
+  const rawEnvOrFile =
+    rawFromEnv !== undefined
+      ? rawFromEnv
+      : allowEnvFiles
+        ? readEnvFileVar('VITE_FB_APP_ID')
+        : undefined;
+  const trimmedEnv = typeof rawEnvOrFile === 'string' ? rawEnvOrFile.trim() : '';
+
+  if (trimmedEnv) {
+    const checkEnv = validateFbAppId(trimmedEnv);
+    if (!checkEnv.valid) {
+      throw new Error(
+        `❌ Error de configuración: VITE_FB_APP_ID ("${trimmedEnv}") es inválido (${checkEnv.reason}).`
+      );
+    }
+    return checkEnv.appId;
+  }
+
+  const rawFromConfig = readSiteConfig(configPath).fbAppId;
+  const trimmedConfig = typeof rawFromConfig === 'string' ? rawFromConfig.trim() : '';
+  if (trimmedConfig) {
+    const checkConfig = validateFbAppId(trimmedConfig);
+    if (!checkConfig.valid) {
+      throw new Error(
+        `❌ Error de configuración: "fbAppId" en site.config.json ("${trimmedConfig}") es inválido (${checkConfig.reason}).`
+      );
+    }
+    return checkConfig.appId;
+  }
+
+  return undefined;
 }

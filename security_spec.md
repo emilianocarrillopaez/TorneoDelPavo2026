@@ -52,7 +52,7 @@
 
 ### `/configuracion/{configId}` (Opción A — Conteo seguro)
 - **Lectura (`get`, `list`):** Pública (`if true`).
-- **Escritura (`create`, `update`, `delete`):** Exclusivamente `isAdmin()` con `hasOnly`, validación de `fechaCorteMayoriaEdad`, `fechaCorteJuvenil`, `habilitarListaEspera`, `politicaDevolucionTexto`, `mapaUrl` (`https://...` o `#`), etc. Sin escritura pública a `totalInscritos`.
+- **Escritura (`create`, `update`, `delete`):** Exclusivamente `isAdmin()` con `hasOnly`, validación de `fechaCorteMayoriaEdad`, `fechaCorteJuvenil`, `habilitarListaEspera`, `politicaDevolucionTexto`, `conceptoTransferencia` (campo permitido, cadena de máximo 500 caracteres), `mapaUrl` (`https://...` o `#`), etc. Sin escritura pública a `totalInscritos`.
 
 ### `/patrocinadores/{patrocinadorId}`, `/admins/{adminId}`, `/admins_by_email/{emailId}`, `/test/{docId}`
 - Patrocinadores: lectura pública, escritura solo `isAdmin()`, enlaces y logos validados.
