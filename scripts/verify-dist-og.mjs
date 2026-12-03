@@ -5,8 +5,12 @@ import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { resolveFbAppId, resolveSiteUrl, validateFbAppId } from './site-config.mjs';
 
-export const OG_IMAGE_REL_PATH = 'img/og-convocatoria-v3.jpg';
-export const OLD_OG_IMAGE_REL_PATHS = ['img/cartel-2026-og.jpg', 'img/og-convocatoria-v2.jpg'];
+export const OG_IMAGE_REL_PATH = 'img/og-convocatoria-v4.jpg';
+export const OLD_OG_IMAGE_REL_PATHS = [
+  'img/cartel-2026-og.jpg',
+  'img/og-convocatoria-v2.jpg',
+  'img/og-convocatoria-v3.jpg',
+];
 export const OG_IMAGE_WIDTH = 1200;
 export const OG_IMAGE_HEIGHT = 630;
 export const OG_IMAGE_MAX_BYTES = 300 * 1024; // 300 KiB (307,200 bytes)
@@ -189,7 +193,10 @@ export function assertValidShareMetaInHtml(
     'og:site_name',
     'og:locale',
     'og:url',
+    'og:title',
+    'og:description',
     'og:image',
+    'og:image:url',
     'og:image:secure_url',
     'og:image:type',
     'og:image:width',
@@ -205,7 +212,14 @@ export function assertValidShareMetaInHtml(
     }
   }
 
-  const requiredUniqueNames = ['twitter:card', 'twitter:image', 'twitter:image:alt'];
+  const requiredUniqueNames = [
+    'twitter:card',
+    'twitter:url',
+    'twitter:title',
+    'twitter:description',
+    'twitter:image',
+    'twitter:image:alt',
+  ];
   for (const name of requiredUniqueNames) {
     const list = byName(name);
     if (list.length !== 1) {
@@ -216,11 +230,13 @@ export function assertValidShareMetaInHtml(
   }
 
   const ogImage = byProperty('og:image')[0].content;
+  const ogImageUrl = byProperty('og:image:url')[0].content;
   const ogImageSecure = byProperty('og:image:secure_url')[0].content;
   const twitterImage = byName('twitter:image')[0].content;
 
   for (const [label, urlValue] of [
     ['og:image', ogImage],
+    ['og:image:url', ogImageUrl],
     ['og:image:secure_url', ogImageSecure],
     ['twitter:image', twitterImage],
   ]) {
@@ -229,7 +245,12 @@ export function assertValidShareMetaInHtml(
         `❌ Error de compilación: La etiqueta "${label}" debe usar URL absoluta con https:// (actual: "${urlValue}").`
       );
     }
-    if (strict && /localhost|127\.0\.0\.1|pages\.dev|cartel-2026-og\.jpg|og-convocatoria-v2\.jpg/i.test(urlValue)) {
+    if (
+      strict &&
+      /localhost|127\.0\.0\.1|pages\.dev|cartel-2026-og\.jpg|og-convocatoria-v2\.jpg|og-convocatoria-v3\.jpg/i.test(
+        urlValue
+      )
+    ) {
       throw new Error(
         `❌ Error de compilación: La etiqueta "${label}" apunta a un dominio o imagen prohibida ("${urlValue}").`
       );
@@ -245,6 +266,21 @@ export function assertValidShareMetaInHtml(
     throw new Error(
       `❌ Error de compilación: "og:url" debe ser "${normalizedSiteUrl}/" (actual: "${byProperty('og:url')[0].content}").`
     );
+  }
+  if (byName('twitter:url')[0].content !== `${normalizedSiteUrl}/`) {
+    throw new Error(
+      `❌ Error de compilación: "twitter:url" debe ser "${normalizedSiteUrl}/" (actual: "${byName('twitter:url')[0].content}").`
+    );
+  }
+  for (const [label, val] of [
+    ['og:title', byProperty('og:title')[0].content],
+    ['og:description', byProperty('og:description')[0].content],
+    ['twitter:title', byName('twitter:title')[0].content],
+    ['twitter:description', byName('twitter:description')[0].content],
+  ]) {
+    if (!val.trim()) {
+      throw new Error(`❌ Error de compilación: La etiqueta "${label}" no puede estar vacía.`);
+    }
   }
   if (byProperty('og:image:type')[0].content !== 'image/jpeg') {
     throw new Error('❌ Error de compilación: "og:image:type" debe ser "image/jpeg".');
@@ -306,7 +342,9 @@ export function assertValidShareMetaInHtml(
   const ldImages = Array.isArray(parsedLd.image) ? parsedLd.image : [parsedLd.image];
   if (
     !ldImages.includes(expectedImageUrl) ||
-    ldImages.some((u) => /cartel-2026-og\.jpg|og-convocatoria-v2\.jpg/i.test(String(u)))
+    ldImages.some((u) =>
+      /cartel-2026-og\.jpg|og-convocatoria-v2\.jpg|og-convocatoria-v3\.jpg/i.test(String(u))
+    )
   ) {
     throw new Error(
       `❌ Error de compilación: La propiedad "image" del JSON-LD SportsEvent debe apuntar a "${expectedImageUrl}" (actual: ${JSON.stringify(ldImages)}).`

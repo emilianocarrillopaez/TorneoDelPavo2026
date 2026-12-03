@@ -111,11 +111,16 @@ bun audit --audit-level=high
 
 ## Cómo cambiar la imagen al compartir
 
-1. **Sube la imagen con un nombre nuevo** dentro de `public/img/` (por ejemplo `public/img/og-convocatoria-v4.jpg` al reemplazar la actual `og-convocatoria-v3.jpg`), para que WhatsApp, Facebook y X no reutilicen la vista previa cacheada de la URL anterior. Elimina la imagen OG anterior de `public/img/` si ya no se usa en otro sitio.
+1. **Sube la imagen con un nombre nuevo** dentro de `public/img/` (por ejemplo `public/img/og-convocatoria-v5.jpg` al reemplazar la actual `og-convocatoria-v4.jpg`), para que WhatsApp, Facebook, Instagram y X no reutilicen la vista previa cacheada de la URL anterior. Elimina la imagen OG anterior de `public/img/` si ya no se usa en otro sitio.
 2. **Respeta los límites técnicos:** formato **JPEG o PNG** (en este repositorio el script `scripts/verify-dist-og.mjs` exige **JPEG** por defecto y recomienda formato **baseline / SOF0 no progresivo** para mayor compatibilidad con WhatsApp), dimensiones exactas **1200×630 px** y peso máximo de **300 KB**.
-3. **Actualiza las referencias:** cambia la ruta en `index.html` (`og:image`, `og:image:secure_url`, `twitter:image` y el bloque JSON-LD `SportsEvent`), en `src/App.tsx` (JSON-LD dinámico) y en la constante `OG_IMAGE_REL_PATH` de `scripts/verify-dist-og.mjs` / `.github/workflows/ci.yml`.
-4. **Limpia la caché tras desplegar:**
+3. **Actualiza las referencias:** cambia la ruta en `index.html` (`og:image`, `og:image:url`, `og:image:secure_url`, `twitter:image` y el bloque JSON-LD `SportsEvent`), en `src/App.tsx` (JSON-LD dinámico) y en la constante `OG_IMAGE_REL_PATH` de `scripts/verify-dist-og.mjs` / `.github/workflows/ci.yml`.
+4. **Verifica en remoto tras desplegar (comando manual, fuera de CI):**
+   ```bash
+   node scripts/verify-remote-og.mjs
+   ```
+   Valida respuestas `200`, etiquetas Open Graph/Twitter/JSON-LD y descarga real de `og-convocatoria-v4.jpg` con los User-Agent `facebookexternalhit/1.1`, `WhatsApp/2.23.20.0` e `Instagram`.
+5. **Limpia la caché tras desplegar:**
    - **Facebook / Meta:** abre el [Sharing Debugger de Facebook](https://developers.facebook.com/tools/debug/), pega la URL pública del sitio y pulsa **Scrape Again**.
    - **WhatsApp:** envíate el enlace del sitio en un chat de prueba (o espera unos minutos tras actualizar el nombre del archivo) para confirmar que muestra la nueva tarjeta.
-5. **Aviso `fb:app_id` en Facebook Sharing Debugger (opcional):** Meta muestra el aviso informativo de `fb:app_id` si aún no vinculaste una app de Meta for Developers, pero la vista previa funciona normalmente sin él. Si deseas eliminar ese aviso (y evitar errores por IDs falsos), crea una app gratuita en `developers.facebook.com/apps` y agrega `"fbAppId": "<TU_ID_NUMERICO>"` en `site.config.json` (o `VITE_FB_APP_ID`) antes de compilar.
+6. **Aviso `fb:app_id` en Facebook Sharing Debugger (opcional):** Meta muestra el aviso informativo de `fb:app_id` si aún no vinculaste una app de Meta for Developers, pero la vista previa funciona normalmente sin él. Si deseas eliminar ese aviso (y evitar errores por IDs falsos), crea una app gratuita en `developers.facebook.com/apps` y agrega `"fbAppId": "<TU_ID_NUMERICO>"` en `site.config.json` (o `VITE_FB_APP_ID`) antes de compilar.
 

@@ -787,6 +787,15 @@ test('generate-seo-files blocks forbidden internal files in public/, excludes /p
     assert.ok(builtRobots.includes(`Sitemap: ${expectedRepoUrl}/sitemap.xml`));
     assert.ok(builtSitemap.includes(`<loc>${expectedRepoUrl}/</loc>`));
 
+    const { assertValidShareMetaInHtml } = await import('../../scripts/verify-dist-og.mjs');
+    const expectedV4Url = `${expectedRepoUrl}/img/og-convocatoria-v4.jpg`;
+    assert.equal(assertValidShareMetaInHtml(builtHtml, expectedRepoUrl).expectedImageUrl, expectedV4Url);
+    assert.match(builtHtml, new RegExp(`<meta[^>]*property="og:image"[^>]*content="${expectedV4Url}"`, 'i'));
+    assert.match(builtHtml, new RegExp(`<meta[^>]*property="og:image:url"[^>]*content="${expectedV4Url}"`, 'i'));
+    assert.match(builtHtml, new RegExp(`<meta[^>]*property="og:image:secure_url"[^>]*content="${expectedV4Url}"`, 'i'));
+    assert.match(builtHtml, new RegExp(`<meta[^>]*name="twitter:image"[^>]*content="${expectedV4Url}"`, 'i'));
+    assert.match(builtHtml, new RegExp(`"image":\\s*\\[\\s*"${expectedV4Url}"`, 'i'));
+
     // 3. Bloquea .md, .txt distinto a robots.txt, .log y carpetas aistudio/docs
     const mdFile = path.join(tmpPublic, 'nota.md');
     fs.writeFileSync(mdFile, '# secreto', 'utf8');
@@ -1191,7 +1200,7 @@ test('cleanup-old-artifacts.mjs filters only older completed reportes-* artifact
   }
 });
 
-test('verify-dist-og validates public/img/og-convocatoria-v3.jpg (baseline SOF0), warns on progressive SOF2 without failing, and validates share meta tags against site.config.json', async () => {
+test('verify-dist-og validates public/img/og-convocatoria-v4.jpg (baseline SOF0), warns on progressive SOF2 without failing, and validates share meta tags against site.config.json', async () => {
   const fs = await import('node:fs');
   const os = await import('node:os');
   const path = await import('node:path');
@@ -1287,20 +1296,26 @@ test('verify-dist-og validates public/img/og-convocatoria-v3.jpg (baseline SOF0)
       <meta property="og:site_name" content="Club de Ajedrez Don Gonzalo" />
       <meta property="og:locale" content="es_MX" />
       <meta property="og:url" content="${siteUrl}/" />
+      <meta property="og:title" content="Torneo del Pavo 2026 · Club de Ajedrez Don Gonzalo" />
+      <meta property="og:description" content="Torneo del Pavo 2026 · Sábado 19 de diciembre, 4:00 PM · Corredor Constitución, Durango." />
       <meta property="og:image" content="${expectedImg}" />
+      <meta property="og:image:url" content="${expectedImg}" />
       <meta property="og:image:secure_url" content="${expectedImg}" />
       <meta property="og:image:type" content="image/jpeg" />
       <meta property="og:image:width" content="1200" />
       <meta property="og:image:height" content="630" />
       <meta property="og:image:alt" content="Cartel del Torneo del Pavo 2026" />
       <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:url" content="${siteUrl}/" />
+      <meta name="twitter:title" content="Torneo del Pavo 2026 · Club de Ajedrez Don Gonzalo" />
+      <meta name="twitter:description" content="Torneo del Pavo 2026 · Sábado 19 de diciembre, 4:00 PM · Corredor Constitución, Durango." />
       <meta name="twitter:image" content="${expectedImg}" />
       <meta name="twitter:image:alt" content="Cartel del Torneo del Pavo 2026" />
       <script id="sports-event-jsonld" type="application/ld+json">{"@type":"SportsEvent","image":["${expectedImg}"]}</script>
     </head></html>`;
     assert.equal(assertValidShareMetaInHtml(validHtml, siteUrl).expectedImageUrl, expectedImg);
 
-    // 7. Rechaza og:image duplicada, localhost, *.pages.dev, imagen antigua o twitter:image distinta
+    // 7. Rechaza og:image duplicada, localhost, *.pages.dev, imágenes antiguas (v2/v3) o twitter:image distinta
     const dupHtml = validHtml.replace(
       '<meta name="twitter:card"',
       `<meta property="og:image" content="${expectedImg}" />\n<meta name="twitter:card"`
@@ -1313,7 +1328,10 @@ test('verify-dist-og validates public/img/og-convocatoria-v3.jpg (baseline SOF0)
     const pagesDevHtml = validHtml.replaceAll(siteUrl, 'https://vista-previa.pages.dev');
     assert.throws(() => assertValidShareMetaInHtml(pagesDevHtml, siteUrl), /dominio o imagen prohibida/);
 
-    const v2Html = validHtml.replaceAll('og-convocatoria-v3.jpg', 'og-convocatoria-v2.jpg');
+    const v3Html = validHtml.replaceAll('og-convocatoria-v4.jpg', 'og-convocatoria-v3.jpg');
+    assert.throws(() => assertValidShareMetaInHtml(v3Html, siteUrl), /dominio o imagen prohibida/);
+
+    const v2Html = validHtml.replaceAll('og-convocatoria-v4.jpg', 'og-convocatoria-v2.jpg');
     assert.throws(() => assertValidShareMetaInHtml(v2Html, siteUrl), /dominio o imagen prohibida/);
 
     const mismatchTwitterHtml = validHtml.replace(
