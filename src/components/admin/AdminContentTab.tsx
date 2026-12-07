@@ -19,6 +19,9 @@ import {
   RotateCcw,
   CheckCircle2,
   AlertTriangle,
+  Eye,
+  EyeOff,
+  Banknote,
 } from 'lucide-react';
 
 interface AdminContentTabProps {
@@ -67,6 +70,26 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
       return;
     }
 
+    const cleanConcepto = (
+      form.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? ''
+    ).trim();
+    if (cleanConcepto.length > 500) {
+      onNotify('El concepto de transferencia no debe exceder 500 caracteres.', 'error');
+      return;
+    }
+
+    const cleanIndicacionesEfectivo = (form.indicacionesEfectivo ?? '').trim();
+    if (cleanIndicacionesEfectivo.length > 500) {
+      onNotify('Las indicaciones para pago en efectivo no deben exceder 500 caracteres.', 'error');
+      return;
+    }
+
+    const cleanIndicacionesPago = (form.indicacionesPago ?? '').trim();
+    if (cleanIndicacionesPago.length > 1000) {
+      onNotify('Las indicaciones de pago no deben exceder 1000 caracteres.', 'error');
+      return;
+    }
+
     setSaving(true);
     try {
       await updateTournamentConfig({
@@ -74,6 +97,14 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
         mapaUrl: safeMapa || '',
         costo: Number(form.costo) || 200,
         cupoMaximo: Number(form.cupoMaximo) || 100,
+        mostrarContadorPublico: form.mostrarContadorPublico !== false,
+        permitirPagoEfectivo: form.permitirPagoEfectivo === true,
+        indicacionesEfectivo: cleanIndicacionesEfectivo,
+        conceptoTransferencia:
+          form.conceptoTransferencia === undefined
+            ? DEFAULT_CONFIG.conceptoTransferencia
+            : cleanConcepto,
+        indicacionesPago: cleanIndicacionesPago || DEFAULT_CONFIG.indicacionesPago,
       });
       onNotify('Configuración y textos de la convocatoria guardados en tiempo real.', 'success');
     } catch (err) {
@@ -117,6 +148,29 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="toggle-mostrar-contador"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    mostrarContadorPublico: !(prev.mostrarContadorPublico ?? true),
+                  }))
+                }
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold border cursor-pointer transition-colors ${
+                  form.mostrarContadorPublico !== false
+                    ? 'bg-emerald-900/70 text-emerald-200 border-emerald-500/50'
+                    : 'bg-amber-500/20 text-amber-200 border-amber-400/50'
+                }`}
+              >
+                {form.mostrarContadorPublico !== false ? <Eye size={16} /> : <EyeOff size={16} />}
+                <span>
+                  {form.mostrarContadorPublico !== false
+                    ? 'Contador público: Visible'
+                    : 'Contador público: Oculto'}
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() =>
@@ -163,6 +217,14 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 </span>
               </button>
             </div>
+          </div>
+
+          <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3 text-[11px] text-emerald-200 leading-relaxed">
+            <strong className="text-amber-300">Sobre el contador público:</strong>{' '}
+            Si lo ocultas, los visitantes no verán cuántos lugares van ocupados ni el porcentaje en la portada o formulario (aunque si se llena el cupo seguirá activándose «Cupo lleno» / lista de espera).{' '}
+            <span className="text-emerald-300/90">
+              Nota importante: ocultar el número solo lo oculta en la interfaz; mientras el padrón siga siendo público, cualquiera puede contar los nombres manualmente.
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -434,22 +496,97 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
           </div>
 
           <div>
-            <label
-              htmlFor="cfg-conceptoTransferencia"
-              className="text-emerald-300 font-bold block mb-1"
-            >
-              Concepto de transferencia (leyenda pública)
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label
+                htmlFor="cfg-conceptoTransferencia"
+                className="text-emerald-300 font-bold"
+              >
+                Concepto de transferencia (leyenda pública)
+              </label>
+              <span className="text-[10px] font-mono text-emerald-400 tabular-nums">
+                {(form.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? '').length}/500
+              </span>
+            </div>
             <textarea
               id="cfg-conceptoTransferencia"
               rows={3}
               maxLength={500}
               value={form.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? ''}
               onChange={(e) => setForm({ ...form, conceptoTransferencia: e.target.value })}
-              className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
+              className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white text-xs leading-relaxed"
             />
             <p className="text-[11px] text-emerald-300/80 mt-1">
               Este texto se muestra junto a la CLABE en la página pública y en el formulario.
+            </p>
+          </div>
+        </div>
+
+        {/* Cash Payment Controls */}
+        <div className="bg-[#092b1a] border border-emerald-800 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/80 pb-3">
+            <div className="flex items-center gap-2 text-yellow-300 font-festive text-lg">
+              <Banknote size={18} className="text-amber-400" aria-hidden="true" />
+              <span>Pago en Efectivo (Opcional)</span>
+            </div>
+
+            <button
+              type="button"
+              data-testid="toggle-permitir-efectivo"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  permitirPagoEfectivo: !(prev.permitirPagoEfectivo === true),
+                }))
+              }
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl font-bold border cursor-pointer transition-colors ${
+                form.permitirPagoEfectivo === true
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50'
+                  : 'bg-emerald-950 text-emerald-400 border-emerald-800'
+              }`}
+            >
+              {form.permitirPagoEfectivo === true ? (
+                <ToggleRight size={18} />
+              ) : (
+                <ToggleLeft size={18} />
+              )}
+              <span>
+                {form.permitirPagoEfectivo === true
+                  ? 'Pago en efectivo: Activado'
+                  : 'Pago en efectivo: Apagado'}
+              </span>
+            </button>
+          </div>
+
+          <div className="bg-amber-950/40 border border-amber-500/40 rounded-xl p-3 text-[11px] text-amber-100 leading-relaxed">
+            <strong className="text-amber-300">Consideración de cupo y seguridad:</strong>{' '}
+            El pago en efectivo viene apagado por defecto. Al activarlo, los jugadores podrán inscribirse sin subir comprobante digital, quedando siempre como{' '}
+            <strong>Pendiente</strong> hasta que un administrador confirme que recibió el dinero. Como registrarse en efectivo no tiene costo inmediato, un usuario abusivo podría intentar apartar lugares; usa el filtro{' '}
+            <strong>«Efectivo pendiente»</strong> para contactar por WhatsApp o depurar lugares no pagados.
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label
+                htmlFor="cfg-indicacionesEfectivo"
+                className="text-emerald-300 font-bold"
+              >
+                Indicaciones para pago en efectivo (dónde, a quién y hasta cuándo)
+              </label>
+              <span className="text-[10px] font-mono text-emerald-400 tabular-nums">
+                {(form.indicacionesEfectivo ?? '').length}/500
+              </span>
+            </div>
+            <textarea
+              id="cfg-indicacionesEfectivo"
+              rows={3}
+              maxLength={500}
+              value={form.indicacionesEfectivo ?? DEFAULT_CONFIG.indicacionesEfectivo ?? ''}
+              onChange={(e) => setForm({ ...form, indicacionesEfectivo: e.target.value })}
+              placeholder="Ej. Entrega en efectivo directamente con el comité en el club de martes a sábado de 17:00 a 20:00 hrs..."
+              className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
+            />
+            <p className="text-[11px] text-emerald-300/80 mt-1">
+              Se muestra al jugador cuando elige «Pagué en efectivo» en el formulario y en la sección de información de pago.
             </p>
           </div>
         </div>
@@ -510,6 +647,24 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
               />
             </div>
+            <div className="lg:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label htmlFor="cfg-indicacionesPago" className="text-emerald-300 font-bold">
+                  Indicaciones Generales de Pago (InfoSection)
+                </label>
+                <span className="text-[10px] font-mono text-emerald-400 tabular-nums">
+                  {(form.indicacionesPago ?? '').length}/1000
+                </span>
+              </div>
+              <textarea
+                id="cfg-indicacionesPago"
+                rows={3}
+                maxLength={1000}
+                value={form.indicacionesPago ?? DEFAULT_CONFIG.indicacionesPago ?? ''}
+                onChange={(e) => setForm({ ...form, indicacionesPago: e.target.value })}
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
+              />
+            </div>
           </div>
         </div>
 
@@ -537,7 +692,7 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
       {showRestoreConfirm && (
         <AdminConfirmDialog
           title="¿Restaurar valores por defecto?"
-          description="Se restaurarán los textos base de la convocatoria y los patrocinadores iniciales con IDs fijos (sin duplicarlos). Tus datos reales de pago (CLABE, banco, titular y WhatsApp) NO serán sobrescritos si ya los configuraste."
+          description="Se restaurarán los textos base de la convocatoria y los patrocinadores iniciales con IDs fijos (sin duplicarlos). Tus datos reales de pago (CLABE, banco, titular, WhatsApp) y tus ajustes actuales de contador/efectivo/concepto NO serán sobrescritos si ya los configuraste."
           confirmLabel="Sí, restaurar valores"
           saving={saving}
           onConfirm={() => void handleConfirmRestore()}

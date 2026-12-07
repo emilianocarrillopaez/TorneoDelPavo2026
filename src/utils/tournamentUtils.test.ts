@@ -24,10 +24,28 @@ import {
   buildParticipantNames,
   PARTICIPANT_FULL_NAME_REGEX,
   normalizeTournamentConfig,
+  buildRestoredTournamentConfig,
+  shouldShowPublicCounter,
+  normalizePaymentMethod,
+  getPaymentMethodLabel,
+  cleanAcademia,
+  validateAcademia,
+  cleanEfectivoRecibidoPor,
+  validateEfectivoRecibidoPor,
+  normalizePersonName,
   buildGoogleCalendarUrl,
   buildEventIcsContent,
   buildEventIcsDataUri,
 } from './tournamentUtils';
+import {
+  getConstanciaStatusLabel,
+  sanitizeConstanciaFilename,
+  normalizePdfSafeText,
+  buildParticipantConstanciaWhatsAppText,
+  buildAdminConstanciaWhatsAppText,
+  generateConstanciaPdfBytes,
+  generateBatchConstanciasPdfBytes,
+} from './constanciaUtils';
 import {
   generateHeadersFileContent,
   getProductionSecurityHeaders,
@@ -1480,3 +1498,220 @@ test('shareUtils builds canonical share payload, handles navigator.share outcome
   assert.ok(clip.includes(payload.text));
   assert.ok(clip.includes(payload.url));
 });
+
+test('shouldShowPublicCounter, normalizeTournamentConfig and buildRestoredTournamentConfig handle new settings safely', () => {
+  // Defaults seguros (pago efectivo apagado por defecto, contador visible, concepto <= 500)
+  const expectedDefaultConcepto =
+    'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP';
+  assert.equal(DEFAULT_CONFIG.mostrarContadorPublico, true);
+  assert.equal(DEFAULT_CONFIG.permitirPagoEfectivo, false);
+  assert.equal(DEFAULT_CONFIG.conceptoTransferencia, expectedDefaultConcepto);
+
+  // Visibilidad del contador público
+  assert.equal(shouldShowPublicCounter(undefined), true);
+  assert.equal(shouldShowPublicCounter({ mostrarContadorPublico: true }), true);
+  assert.equal(shouldShowPublicCounter({ mostrarContadorPublico: false }), false);
+
+  // Config antigua sin nuevos campos recibe defaults en memoria
+  const legacyNormalized = normalizeTournamentConfig({
+    ...DEFAULT_CONFIG,
+    mostrarContadorPublico: undefined,
+    permitirPagoEfectivo: undefined,
+    indicacionesEfectivo: undefined,
+    conceptoTransferencia: undefined,
+  });
+  assert.equal(legacyNormalized.mostrarContadorPublico, true);
+  assert.equal(legacyNormalized.permitirPagoEfectivo, false);
+  assert.equal(legacyNormalized.conceptoTransferencia, expectedDefaultConcepto);
+
+  // Restauración respeta datos bancarios y ajustes nuevos existentes
+  const restored = buildRestoredTournamentConfig(
+    {
+      banco: 'BBVA Real',
+      titular: 'Club Real',
+      clabe: '012190001234567890',
+      whatsappContacto: '6185550199',
+      mostrarContadorPublico: false,
+      permitirPagoEfectivo: true,
+      indicacionesEfectivo: 'Pagar en recepción',
+      conceptoTransferencia: 'PAVO 2026 ESPECIAL',
+      indicacionesPago: 'Indicaciones personalizadas',
+    },
+    true
+  );
+  assert.equal(restored.banco, 'BBVA Real');
+  assert.equal(restored.mostrarContadorPublico, false);
+  assert.equal(restored.permitirPagoEfectivo, true);
+  assert.equal(restored.indicacionesEfectivo, 'Pagar en recepción');
+  assert.equal(restored.conceptoTransferencia, 'PAVO 2026 ESPECIAL');
+  assert.equal(restored.indicacionesPago, 'Indicaciones personalizadas');
+});
+
+test('cash vs transfer validation disables receipt requirement on cash and validates efectivoRecibidoPor', () => {
+  const baseInput = {
+    paterno: 'López',
+    materno: 'Díaz',
+    nombre: 'Sofía',
+    fechaNacimiento: '1998-05-10',
+    whatsapp: '6181234567',
+    correo: 'sofia@example.com',
+    categoria: 'Libre' as const,
+    hasReceipt: false,
+    aceptoAviso: true,
+  };
+
+  // Transferencia sin recibo -> exige comprobante
+  const transferErrs = validateRegistrationInput(
+    { ...baseInput, metodoPago: 'transferencia' },
+    '2026-12-19T16:00:00-06:00',
+    '2026-12-01'
+  );
+  assert.ok(transferErrs.recibo);
+
+  // Efectivo sin recibo -> no exige comprobante
+  const cashOkErrs = validateRegistrationInput(
+    { ...baseInput, metodoPago: 'efectivo', efectivoRecibidoPor: 'Comité Organizador' },
+    '2026-12-19T16:00:00-06:00',
+    '2026-12-01'
+  );
+  assert.equal(cashOkErrs.recibo, undefined);
+  assert.equal(cashOkErrs.efectivoRecibidoPor, undefined);
+
+  // efectivoRecibidoPor inválido
+  const cashBadErrs = validateRegistrationInput(
+    { ...baseInput, metodoPago: 'efectivo', efectivoRecibidoPor: 'Tesorero <123>' },
+    '2026-12-19T16:00:00-06:00',
+    '2026-12-01'
+  );
+  assert.ok(cashBadErrs.efectivoRecibidoPor);
+  assert.equal(cleanEfectivoRecibidoPor('  Ana   Pérez  '), 'Ana Pérez');
+  assert.equal(cleanEfectivoRecibidoPor('   '), undefined);
+  assert.ok(validateEfectivoRecibidoPor('A'.repeat(81)));
+  assert.equal(normalizePaymentMethod(undefined), 'transferencia');
+  assert.equal(normalizePaymentMethod('efectivo'), 'efectivo');
+  assert.equal(getPaymentMethodLabel(undefined), 'Transferencia');
+  assert.equal(getPaymentMethodLabel('efectivo'), 'Efectivo');
+});
+
+test('constanciaUtils formats status labels, filenames, WhatsApp messages, and generates valid single & multi-page PDFs with and without academia', async () => {
+  assert.equal(
+    getConstanciaStatusLabel({ estatusPago: 'pendiente', metodoPago: 'transferencia' }),
+    'Pago en revisión (transferencia)'
+  );
+  assert.equal(
+    getConstanciaStatusLabel({ estatusPago: 'pendiente', metodoPago: 'efectivo' }),
+    'Pago en efectivo pendiente de confirmar'
+  );
+  assert.equal(
+    getConstanciaStatusLabel({ estatusPago: 'pagado', metodoPago: 'efectivo' }),
+    'Pago confirmado'
+  );
+
+  assert.equal(sanitizeConstanciaFilename('PAVO-ABC123'), 'constancia-PAVO-ABC123.pdf');
+  assert.equal(sanitizeConstanciaFilename(' ../evil folio/ '), 'constancia-EVIL-FOLIO.pdf');
+  assert.equal(normalizePdfSafeText('José\nÑoño\t🏆'), 'José Ñoño');
+
+  const pWithAcad: Participant = {
+    folio: 'PAVO-PDF001',
+    nombre: 'Martínez Solís Sofía',
+    fechaNacimiento: '1999-03-14',
+    whatsapp: '6181234567',
+    correo: 'sofia@example.com',
+    categoria: 'Libre',
+    estatusPago: 'pendiente',
+    metodoPago: 'efectivo',
+    academia: 'Academia Alfil Durango',
+    fechaRegistro: '2026-12-01T18:00:00.000Z',
+  };
+  const pWithoutAcad: Participant = {
+    folio: 'PAVO-PDF002',
+    nombre: 'Gómez Pérez Luis ♟️',
+    fechaNacimiento: '2010-08-20',
+    whatsapp: '6187654321',
+    correo: 'luis@example.com',
+    categoria: 'Juvenil',
+    estatusPago: 'pagado',
+    metodoPago: 'transferencia',
+    fechaRegistro: '2026-12-01T18:10:00.000Z',
+  };
+
+  const partWa = buildParticipantConstanciaWhatsAppText(pWithAcad, DEFAULT_CONFIG);
+  assert.match(partWa, /PAVO-PDF001/);
+  assert.match(partWa, /Pago en efectivo pendiente de confirmar/);
+
+  const adminWa = buildAdminConstanciaWhatsAppText(pWithoutAcad, DEFAULT_CONFIG);
+  assert.match(adminWa, /PAVO-PDF002/);
+  assert.match(adminWa, /Pago confirmado/);
+
+  const singlePdf = await generateConstanciaPdfBytes(pWithAcad, DEFAULT_CONFIG);
+  assert.equal(Buffer.from(singlePdf.bytes.slice(0, 4)).toString('ascii'), '%PDF');
+  assert.equal(singlePdf.pageCount, 1);
+  assert.equal(singlePdf.fileName, 'constancia-PAVO-PDF001.pdf');
+
+  const singleNoAcadPdf = await generateConstanciaPdfBytes(pWithoutAcad, DEFAULT_CONFIG);
+  assert.equal(Buffer.from(singleNoAcadPdf.bytes.slice(0, 4)).toString('ascii'), '%PDF');
+  assert.equal(singleNoAcadPdf.pageCount, 1);
+
+  const progressLog: Array<[number, number]> = [];
+  const batchPdf = await generateBatchConstanciasPdfBytes(
+    [pWithAcad, pWithoutAcad, pWithAcad],
+    DEFAULT_CONFIG,
+    (processed, total) => progressLog.push([processed, total])
+  );
+  assert.equal(Buffer.from(batchPdf.bytes.slice(0, 4)).toString('ascii'), '%PDF');
+  assert.equal(batchPdf.pageCount, 3);
+  assert.deepEqual(progressLog.at(-1), [3, 3]);
+});
+
+test('academia cleaning, validation, accent/case-insensitive grouping, privacy omission, and formula neutralization work end-to-end', () => {
+  // Limpieza: colapsa espacios y vacío no se guarda
+  assert.equal(cleanAcademia('   Academia   Álfil   '), 'Academia Álfil');
+  assert.equal(cleanAcademia('   \t  '), undefined);
+  assert.equal(cleanAcademia(null), undefined);
+
+  // Validación: válida vs prohibidas (1 char, 81 chars, <script>, URL, @, salto de línea)
+  assert.equal(validateAcademia("Club Álfil & Rey (Durango, S.C.) - 'Norte'"), null);
+  assert.equal(validateAcademia('   '), null);
+  assert.ok(validateAcademia('A'));
+  assert.ok(validateAcademia('A'.repeat(81)));
+  assert.ok(validateAcademia('<script>alert(1)</script>'));
+  assert.ok(validateAcademia('https://club.example.com'));
+  assert.ok(validateAcademia('club@ejemplo.com'));
+  assert.ok(validateAcademia('Linea 1\nLinea 2'));
+
+  // Búsqueda y agrupación sin acentos ni mayúsculas
+  assert.equal(normalizePersonName('Academia Alfil'), normalizePersonName('academia álfil'));
+  assert.equal(normalizePersonName('  Club   Peón   Dorado '), 'club peon dorado');
+
+  // Neutralización de fórmulas peligrosas (=cmd) y exportación segura
+  assert.equal(sanitizeSpreadsheetCell('=cmd|\'/C calc\'!A0'), "'=cmd|'/C calc'!A0");
+  const evilFormula = '=cmd("calc")';
+  const participantEvil: Participant = {
+    folio: 'PAVO-EXP001',
+    nombre: 'Pérez Ana',
+    fechaNacimiento: '1995-05-05',
+    whatsapp: '6181112233',
+    correo: 'ana@example.com',
+    categoria: 'Libre',
+    estatusPago: 'pendiente',
+    metodoPago: 'efectivo',
+    academia: evilFormula,
+    fechaRegistro: '2026-12-01T12:00:00.000Z',
+  };
+
+  const swissRows = buildSwissPairingRows([participantEvil]);
+  assert.equal(swissRows[0].club, evilFormula);
+  assert.equal(sanitizeSpreadsheetCell(swissRows[0].club), `'${evilFormula}`);
+
+  const adminRows = buildParticipantExportRows([participantEvil], {
+    includeAdminReceiptLinks: true,
+  });
+  assert.equal(adminRows[0].formaPago, 'Efectivo');
+  assert.equal(sanitizeSpreadsheetCell(adminRows[0].academia), `'${evilFormula}`);
+
+  // El padrón público jamás expone academia ni método de pago
+  const publicDoc = toPublicParticipantPayload(participantEvil, true, '2026-12-19T16:00:00-06:00');
+  assert.equal('academia' in publicDoc, false);
+  assert.equal('metodoPago' in publicDoc, false);
+});
+

@@ -15,6 +15,9 @@
         "folio": { "type": "string", "maxLength": 20 },
         "esAficionado": { "type": "boolean" },
         "esFemenil": { "type": "boolean" },
+        "metodoPago": { "type": "string", "enum": ["transferencia", "efectivo"] },
+        "efectivoRecibidoPor": { "type": "string", "maxLength": 80 },
+        "academia": { "type": "string", "minLength": 2, "maxLength": 80 },
         "tieneRecibo": { "type": "boolean" },
         "reciboId": { "type": "string", "maxLength": 128 },
         "reciboNombreArchivo": { "type": "string", "maxLength": 180 },
@@ -27,6 +30,8 @@
         "fechaConsentimiento": { "type": "string", "maxLength": 60 },
         "pagadoPor": { "type": "string", "maxLength": 120 },
         "pagadoEn": { "type": "string", "maxLength": 60 },
+        "constanciaEnviadaEn": { "type": "string", "maxLength": 60 },
+        "constanciaEnviadaPor": { "type": "string", "maxLength": 120 },
         "historial": {
           "type": "array",
           "maxItems": 50,
@@ -80,6 +85,7 @@
         "categoria": { "type": "string", "enum": ["Juvenil", "Libre"] },
         "esAficionado": { "type": "boolean" },
         "esFemenil": { "type": "boolean" },
+        "academia": { "type": "string", "minLength": 2, "maxLength": 80 },
         "estatus": { "type": "string", "enum": ["en_espera", "contactado", "convertido"] },
         "fechaRegistro": { "type": "string", "maxLength": 60 },
         "folio": { "type": "string", "maxLength": 20 },
@@ -166,7 +172,10 @@
         "sistemaCompetenciaTexto": { "type": "string", "maxLength": 2000 },
         "transitoriosTexto": { "type": "string", "maxLength": 2000 },
         "indicacionesPago": { "type": "string", "maxLength": 1000 },
-        "conceptoTransferencia": { "type": "string", "maxLength": 500 }
+        "conceptoTransferencia": { "type": "string", "maxLength": 500 },
+        "mostrarContadorPublico": { "type": "boolean" },
+        "permitirPagoEfectivo": { "type": "boolean" },
+        "indicacionesEfectivo": { "type": "string", "maxLength": 500 }
       },
       "required": ["titulo", "fecha", "costo", "cupoMaximo", "inscripcionesAbiertas"]
     },

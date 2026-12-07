@@ -2,6 +2,7 @@ import React from 'react';
 import { TournamentConfig, normalizeCategory } from '../types/tournament';
 import { useAuth } from '../context/AuthContext';
 import { useParticipants } from '../hooks/useParticipants';
+import { shouldShowPublicCounter } from '../utils/tournamentUtils';
 import {
   Users,
   Search,
@@ -54,6 +55,7 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
     handleExportExcel,
     handleExportCSV,
   } = useParticipants(config, isAdmin, actorName, isAdmin);
+  const showCounters = isAdmin || shouldShowPublicCounter(config);
 
   return (
     <div className="min-h-screen bg-[#072012] text-slate-100 py-6 px-4 sm:px-6 lg:px-8">
@@ -168,66 +170,68 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
             {config.fecha} · {config.hora} · {config.lugar}. Consulta tu folio, estatus de confirmación y categoría oficial.
           </p>
 
-          {/* Quick Metrics Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 text-left">
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                Total Inscritos
-              </span>
-              <span className="font-festive text-2xl text-yellow-300 font-bold block mt-0.5 tabular-nums">
-                {summary.totalInscritos}{' '}
-                <span className="text-xs font-normal text-emerald-300">
-                  / {config.cupoMaximo}
+          {/* Quick Metrics Cards (solo cuando contador público está visible o en sesión admin) */}
+          {showCounters && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 text-left">
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  Total Inscritos
                 </span>
-              </span>
-            </div>
+                <span className="font-festive text-2xl text-yellow-300 font-bold block mt-0.5 tabular-nums">
+                  {summary.totalInscritos}{' '}
+                  <span className="text-xs font-normal text-emerald-300">
+                    / {config.cupoMaximo}
+                  </span>
+                </span>
+              </div>
 
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                Confirmados
-              </span>
-              <span className="font-festive text-2xl text-emerald-300 font-bold block mt-0.5 tabular-nums">
-                {summary.totalPagados}
-              </span>
-            </div>
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  Confirmados
+                </span>
+                <span className="font-festive text-2xl text-emerald-300 font-bold block mt-0.5 tabular-nums">
+                  {summary.totalPagados}
+                </span>
+              </div>
 
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                Por Validar
-              </span>
-              <span className="font-festive text-2xl text-amber-400 font-bold block mt-0.5 tabular-nums">
-                {summary.totalPendientes}
-              </span>
-            </div>
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  Por Validar
+                </span>
+                <span className="font-festive text-2xl text-amber-400 font-bold block mt-0.5 tabular-nums">
+                  {summary.totalPendientes}
+                </span>
+              </div>
 
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                ♞ Juvenil (≤ 18)
-              </span>
-              <span className="font-festive text-2xl text-white font-bold block mt-0.5 tabular-nums">
-                {summary.totalJuvenil}
-              </span>
-            </div>
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  ♞ Juvenil (≤ 18)
+                </span>
+                <span className="font-festive text-2xl text-white font-bold block mt-0.5 tabular-nums">
+                  {summary.totalJuvenil}
+                </span>
+              </div>
 
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                ♚ Categoría Libre
-              </span>
-              <span className="font-festive text-2xl text-yellow-300 font-bold block mt-0.5 tabular-nums">
-                {summary.totalLibre}
-              </span>
-            </div>
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  ♚ Categoría Libre
+                </span>
+                <span className="font-festive text-2xl text-yellow-300 font-bold block mt-0.5 tabular-nums">
+                  {summary.totalLibre}
+                </span>
+              </div>
 
-            <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
-              <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                Distinciones
-              </span>
-              <div className="text-[11px] font-bold space-y-0.5 mt-1 text-emerald-200 tabular-nums">
-                <div className="text-amber-300">★ Aficionados: {summary.totalAficionados}</div>
-                <div className="text-pink-300">♀ Femenil: {summary.totalFemenil}</div>
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-emerald-400 block">
+                  Distinciones
+                </span>
+                <div className="text-[11px] font-bold space-y-0.5 mt-1 text-emerald-200 tabular-nums">
+                  <div className="text-amber-300">★ Aficionados: {summary.totalAficionados}</div>
+                  <div className="text-pink-300">♀ Femenil: {summary.totalFemenil}</div>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Search & Filter Toolbar */}
@@ -292,7 +296,9 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
         {/* Results Counter */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300 px-1 print:hidden">
           <span>
-            Mostrando {filtered.length} de {participants.length} participantes registrados
+            {showCounters
+              ? `Mostrando ${filtered.length} de ${participants.length} participantes registrados`
+              : 'Listado de participantes inscritos'}
           </span>
           <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
             <Lock size={12} className="text-amber-400" aria-hidden="true" />

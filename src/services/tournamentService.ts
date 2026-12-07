@@ -49,14 +49,20 @@ import {
 } from '../utils/receiptUtils';
 import {
   buildParticipantNames,
+  buildRestoredTournamentConfig,
   generateSecureFolio,
   toPublicParticipantPayload,
   normalizeEmailKey,
   normalizeTournamentConfig,
+  normalizePaymentMethod,
   normalizeWhatsappKey,
   sha256Hex,
   calculateAgeAtTournament,
   deriveAgeCutoffs,
+  cleanAcademia,
+  validateAcademia,
+  cleanEfectivoRecibidoPor,
+  validateEfectivoRecibidoPor,
 } from '../utils/tournamentUtils';
 import { classifyAndFormatError } from '../utils/errorMessages';
 import { isPlaceholderPaymentConfig } from '../utils/paymentConfig';
@@ -154,6 +160,8 @@ export function subscribeToPublicParticipants(
 
 /**
  * Registra un participante de forma atómica e idempotente (writeBatch).
+ * - Transferencia: 5 documentos (participante, público, comprobante, 2 llaves).
+ * - Efectivo: 4 documentos (participante, público, 2 llaves, sin comprobante y tieneRecibo: false).
  */
 export async function registerParticipant(
   data: Omit<
@@ -166,18 +174,37 @@ export async function registerParticipant(
     | 'reciboId'
     | 'reciboNombreArchivo'
   >,
-  receipt: ProcessedReceiptFile,
+  receipt: ProcessedReceiptFile | null | undefined,
   options?: {
     idempotencyIds?: { participantId: string; reciboId: string; folio: string };
     eventFechaIso?: string;
   }
-): Promise<{ id: string; folio: string; reciboId: string }> {
-  if (!receipt || !isSafeReceiptDataUrl(receipt.dataUrl, receipt.mimeType)) {
-    throw new Error('El comprobante de pago es obligatorio y debe tener un formato válido.');
+): Promise<{ id: string; folio: string; reciboId?: string }> {
+  const metodoPago = normalizePaymentMethod(data.metodoPago);
+
+  if (metodoPago === 'transferencia') {
+    if (!receipt || !isSafeReceiptDataUrl(receipt.dataUrl, receipt.mimeType)) {
+      throw new Error('El comprobante de pago es obligatorio y debe tener un formato válido.');
+    }
   }
 
   if (!data.aceptoAviso) {
     throw new Error('Debes aceptar el Aviso de Privacidad para continuar.');
+  }
+
+  const academiaErr = validateAcademia(data.academia);
+  if (academiaErr) {
+    throw new Error(academiaErr);
+  }
+  const cleanedAcademia = cleanAcademia(data.academia);
+
+  let cleanedRecibidoPor: string | undefined;
+  if (metodoPago === 'efectivo') {
+    const recibidoErr = validateEfectivoRecibidoPor(data.efectivoRecibidoPor);
+    if (recibidoErr) {
+      throw new Error(recibidoErr);
+    }
+    cleanedRecibidoPor = cleanEfectivoRecibidoPor(data.efectivoRecibidoPor);
   }
 
   const eventFechaIso = options?.eventFechaIso || DEFAULT_EVENT_ISO;
@@ -200,7 +227,6 @@ export async function registerParticipant(
   const ids = options?.idempotencyIds || createRegistrationAttemptIds();
   const nowIso = new Date().toISOString();
   const { privateName: cleanName } = buildParticipantNames(data.nombre);
-  const cleanFileName = sanitizeReceiptFileName(receipt.fileName);
 
   const [emailHash, whatsappHash] = await Promise.all([
     sha256Hex(`email:${cleanEmail}`),
@@ -209,49 +235,81 @@ export async function registerParticipant(
 
   const participantRef = doc(db, COLLECTIONS.PARTICIPANTS, ids.participantId);
   const publicParticipantRef = doc(db, COLLECTIONS.PUBLIC_PARTICIPANTS, ids.participantId);
-  const receiptRef = doc(db, COLLECTIONS.RECEIPTS, ids.reciboId);
   const emailKeyRef = doc(db, COLLECTIONS.REGISTRATION_KEYS, emailHash);
   const whatsappKeyRef = doc(db, COLLECTIONS.REGISTRATION_KEYS, whatsappHash);
 
-  const receiptPayload: Omit<PaymentReceipt, 'id'> = {
-    participantId: ids.participantId,
-    folio: ids.folio,
-    participantNombre: cleanName,
-    fileName: cleanFileName,
-    mimeType: receipt.mimeType,
-    fileSize: receipt.fileSize,
-    imageDataUrl: receipt.dataUrl,
-    uploadedAt: nowIso,
-  };
+  let participantPayload: Omit<Participant, 'id'>;
+  const batch = writeBatch(db);
 
-  const participantPayload: Omit<Participant, 'id'> = {
-    nombre: cleanName,
-    fechaNacimiento: data.fechaNacimiento,
-    whatsapp: cleanWhatsapp,
-    correo: cleanEmail,
-    categoria: normalizeCategory(data.categoria),
-    estatusPago: 'pendiente',
-    fechaRegistro: nowIso,
-    folio: ids.folio,
-    esFemenil: Boolean(data.esFemenil),
-    esAficionado: Boolean(data.esAficionado),
-    tieneRecibo: true,
-    reciboId: ids.reciboId,
-    reciboNombreArchivo: cleanFileName.slice(0, 160),
-    aceptoAviso: true,
-    aceptoAvisoVersion: data.aceptoAvisoVersion || PRIVACY_NOTICE_VERSION,
-    fechaConsentimiento: data.fechaConsentimiento || nowIso,
-    ...(data.consentimientoTutor !== undefined
-      ? { consentimientoTutor: Boolean(data.consentimientoTutor) }
-      : {}),
-    ...(data.nombreTutor?.trim() ? { nombreTutor: data.nombreTutor.trim() } : {}),
-  };
+  if (metodoPago === 'efectivo') {
+    participantPayload = {
+      nombre: cleanName,
+      fechaNacimiento: data.fechaNacimiento,
+      whatsapp: cleanWhatsapp,
+      correo: cleanEmail,
+      categoria: normalizeCategory(data.categoria),
+      estatusPago: 'pendiente',
+      fechaRegistro: nowIso,
+      folio: ids.folio,
+      esFemenil: Boolean(data.esFemenil),
+      esAficionado: Boolean(data.esAficionado),
+      metodoPago: 'efectivo',
+      tieneRecibo: false,
+      aceptoAviso: true,
+      aceptoAvisoVersion: data.aceptoAvisoVersion || PRIVACY_NOTICE_VERSION,
+      fechaConsentimiento: data.fechaConsentimiento || nowIso,
+      ...(cleanedRecibidoPor ? { efectivoRecibidoPor: cleanedRecibidoPor } : {}),
+      ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
+      ...(data.consentimientoTutor !== undefined
+        ? { consentimientoTutor: Boolean(data.consentimientoTutor) }
+        : {}),
+      ...(data.nombreTutor?.trim() ? { nombreTutor: data.nombreTutor.trim() } : {}),
+    };
+  } else {
+    const validReceipt = receipt as ProcessedReceiptFile;
+    const cleanFileName = sanitizeReceiptFileName(validReceipt.fileName);
+    const receiptRef = doc(db, COLLECTIONS.RECEIPTS, ids.reciboId);
+    const receiptPayload: Omit<PaymentReceipt, 'id'> = {
+      participantId: ids.participantId,
+      folio: ids.folio,
+      participantNombre: cleanName,
+      fileName: cleanFileName,
+      mimeType: validReceipt.mimeType,
+      fileSize: validReceipt.fileSize,
+      imageDataUrl: validReceipt.dataUrl,
+      uploadedAt: nowIso,
+    };
+    batch.set(receiptRef, receiptPayload);
+
+    participantPayload = {
+      nombre: cleanName,
+      fechaNacimiento: data.fechaNacimiento,
+      whatsapp: cleanWhatsapp,
+      correo: cleanEmail,
+      categoria: normalizeCategory(data.categoria),
+      estatusPago: 'pendiente',
+      fechaRegistro: nowIso,
+      folio: ids.folio,
+      esFemenil: Boolean(data.esFemenil),
+      esAficionado: Boolean(data.esAficionado),
+      metodoPago: 'transferencia',
+      tieneRecibo: true,
+      reciboId: ids.reciboId,
+      reciboNombreArchivo: cleanFileName.slice(0, 160),
+      aceptoAviso: true,
+      aceptoAvisoVersion: data.aceptoAvisoVersion || PRIVACY_NOTICE_VERSION,
+      fechaConsentimiento: data.fechaConsentimiento || nowIso,
+      ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
+      ...(data.consentimientoTutor !== undefined
+        ? { consentimientoTutor: Boolean(data.consentimientoTutor) }
+        : {}),
+      ...(data.nombreTutor?.trim() ? { nombreTutor: data.nombreTutor.trim() } : {}),
+    };
+  }
 
   const publicPayload = toPublicParticipantPayload(participantPayload, undefined, eventFechaIso);
 
   try {
-    const batch = writeBatch(db);
-    batch.set(receiptRef, receiptPayload);
     batch.set(participantRef, participantPayload);
     batch.set(publicParticipantRef, publicPayload);
     batch.set(emailKeyRef, {
@@ -267,7 +325,11 @@ export async function registerParticipant(
 
     await batch.commit();
     invalidatePublicRosterCache();
-    return { id: ids.participantId, folio: ids.folio, reciboId: ids.reciboId };
+    return {
+      id: ids.participantId,
+      folio: ids.folio,
+      ...(metodoPago === 'transferencia' ? { reciboId: ids.reciboId } : {}),
+    };
   } catch (error: unknown) {
     const classified = classifyAndFormatError(error);
     if (classified.category === 'offline' || classified.category === 'rate-limit' || classified.category === 'app-check') {
@@ -317,6 +379,12 @@ export async function registerWaitlistEntry(
     }
   }
 
+  const academiaErr = validateAcademia(data.academia);
+  if (academiaErr) {
+    throw new Error(academiaErr);
+  }
+  const cleanedAcademia = cleanAcademia(data.academia);
+
   const nowIso = new Date().toISOString();
   const folio = generateSecureFolio(6, 'ESPERA');
   const waitlistHash = await sha256Hex(`waitlist:${cleanEmail}`);
@@ -337,6 +405,7 @@ export async function registerWaitlistEntry(
     aceptoAviso: true,
     aceptoAvisoVersion: data.aceptoAvisoVersion || PRIVACY_NOTICE_VERSION,
     fechaConsentimiento: data.fechaConsentimiento || nowIso,
+    ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
     ...(data.consentimientoTutor !== undefined
       ? { consentimientoTutor: Boolean(data.consentimientoTutor) }
       : {}),
@@ -442,8 +511,21 @@ export async function purgeOldWaitlistEntries(
 export async function createParticipantAsAdmin(
   data: Omit<Participant, 'id' | 'fechaRegistro' | 'folio'>,
   receipt?: ProcessedReceiptFile | null,
-  options?: { actorName?: string; eventFechaIso?: string }
+  options?: { actorName?: string; eventFechaIso?: string; sourceWaitlistId?: string }
 ): Promise<{ id: string; folio: string; reciboId?: string }> {
+  const academiaErr = validateAcademia(data.academia);
+  if (academiaErr) {
+    throw new Error(academiaErr);
+  }
+  const cleanedAcademia = cleanAcademia(data.academia);
+
+  const metodoPago = normalizePaymentMethod(data.metodoPago);
+  const recibidoErr = validateEfectivoRecibidoPor(data.efectivoRecibidoPor);
+  if (recibidoErr) {
+    throw new Error(recibidoErr);
+  }
+  const cleanedRecibidoPor = cleanEfectivoRecibidoPor(data.efectivoRecibidoPor);
+
   const nowIso = new Date().toISOString();
   const folio = generateSecureFolio(6, 'PAVO');
   const { privateName: cleanName } = buildParticipantNames(data.nombre);
@@ -487,7 +569,9 @@ export async function createParticipantAsAdmin(
 
     const historial: ParticipantHistoryEntry[] = [
       {
-        accion: 'Registro manual en panel admin',
+        accion: options?.sourceWaitlistId
+          ? 'Convertido desde lista de espera'
+          : 'Registro manual en panel admin',
         fecha: nowIso,
         autor: actor,
       },
@@ -504,11 +588,16 @@ export async function createParticipantAsAdmin(
       folio,
       esFemenil: Boolean(data.esFemenil),
       esAficionado: Boolean(data.esAficionado),
+      metodoPago,
       tieneRecibo: Boolean(reciboId),
       aceptoAviso: data.aceptoAviso ?? true,
       aceptoAvisoVersion: data.aceptoAvisoVersion || PRIVACY_NOTICE_VERSION,
       fechaConsentimiento: data.fechaConsentimiento || nowIso,
       historial,
+      ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
+      ...(metodoPago === 'efectivo' && cleanedRecibidoPor
+        ? { efectivoRecibidoPor: cleanedRecibidoPor }
+        : {}),
       ...(data.estatusPago === 'pagado' ? { pagadoPor: actor, pagadoEn: nowIso } : {}),
       ...(data.consentimientoTutor !== undefined
         ? { consentimientoTutor: Boolean(data.consentimientoTutor) }
@@ -531,6 +620,11 @@ export async function createParticipantAsAdmin(
       participantId: participantRef.id,
       createdAt: nowIso,
     });
+    if (options?.sourceWaitlistId) {
+      batch.update(doc(db, COLLECTIONS.WAITLIST, options.sourceWaitlistId), {
+        estatus: 'convertido',
+      });
+    }
 
     await batch.commit();
     invalidatePublicRosterCache();
@@ -686,18 +780,7 @@ export async function restoreDefaultConfigAndSponsors(): Promise<{
         titular: current.titular || '',
         whatsappContacto: current.whatsappContacto || '',
       });
-      const safeMerge: Partial<TournamentConfig> = {
-        ...DEFAULT_CONFIG,
-        ...current,
-        ...(hasRealPayment
-          ? {
-              clabe: current.clabe,
-              banco: current.banco,
-              titular: current.titular,
-              whatsappContacto: current.whatsappContacto,
-            }
-          : {}),
-      };
+      const safeMerge = buildRestoredTournamentConfig(current, hasRealPayment);
       await setDoc(configRef, safeMerge, { merge: true });
     }
 
@@ -840,11 +923,22 @@ export async function updateParticipant(
       esFemenil: Boolean(updates.esFemenil ?? current.esFemenil),
     };
 
+    if ('academia' in updates) {
+      const academiaErr = validateAcademia(updates.academia);
+      if (academiaErr) {
+        throw new Error(academiaErr);
+      }
+    }
+
     const existingHistory = Array.isArray(current.historial) ? [...current.historial] : [];
     const changesDesc: string[] = [];
     if (updates.estatusPago && updates.estatusPago !== current.estatusPago) {
       changesDesc.push(
-        updates.estatusPago === 'pagado' ? 'Pago confirmado' : 'Pago revertido a pendiente'
+        updates.estatusPago === 'pagado'
+          ? current.metodoPago === 'efectivo'
+            ? 'Pago en efectivo confirmado'
+            : 'Pago confirmado'
+          : 'Pago revertido a pendiente'
       );
     } else {
       changesDesc.push('Datos actualizados');
@@ -871,6 +965,24 @@ export async function updateParticipant(
       historial: nextHistory,
     };
 
+    if ('metodoPago' in updates && updates.metodoPago) {
+      privPatch.metodoPago = normalizePaymentMethod(updates.metodoPago);
+    }
+
+    if ('academia' in updates) {
+      const cleanedAcad = cleanAcademia(updates.academia);
+      privPatch.academia = cleanedAcad ? cleanedAcad : deleteField();
+    }
+
+    if ('efectivoRecibidoPor' in updates) {
+      const recibidoErr = validateEfectivoRecibidoPor(updates.efectivoRecibidoPor);
+      if (recibidoErr) {
+        throw new Error(recibidoErr);
+      }
+      const cleanedRec = cleanEfectivoRecibidoPor(updates.efectivoRecibidoPor);
+      privPatch.efectivoRecibidoPor = cleanedRec ? cleanedRec : deleteField();
+    }
+
     if (updates.estatusPago === 'pagado' && current.estatusPago !== 'pagado') {
       privPatch.pagadoPor = actor;
       privPatch.pagadoEn = nowIso;
@@ -883,6 +995,39 @@ export async function updateParticipant(
     }
     await batch.commit();
     invalidatePublicRosterCache();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, COLLECTIONS.PARTICIPANTS);
+  }
+}
+
+/**
+ * Admin-only: registra la auditoría de constancia enviada sin permitir escritura pública.
+ */
+export async function markConstanciaSent(
+  participant: Participant,
+  actorName = 'Administrador'
+): Promise<{ sentAt: string; sentBy: string }> {
+  if (!participant.id) {
+    throw new Error('Participante sin identificador válido.');
+  }
+  const nowIso = new Date().toISOString();
+  const actor = actorName.trim().slice(0, 120) || 'Administrador';
+  const history = [
+    ...(Array.isArray(participant.historial) ? participant.historial : []),
+    {
+      accion: 'Constancia marcada como enviada',
+      fecha: nowIso,
+      autor: actor,
+    },
+  ].slice(-50);
+
+  try {
+    await updateDoc(doc(db, COLLECTIONS.PARTICIPANTS, participant.id), {
+      constanciaEnviadaEn: nowIso,
+      constanciaEnviadaPor: actor,
+      historial: history,
+    });
+    return { sentAt: nowIso, sentBy: actor };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, COLLECTIONS.PARTICIPANTS);
   }

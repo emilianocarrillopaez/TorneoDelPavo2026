@@ -13,7 +13,7 @@ export const COLLECTIONS = {
 
 export const CONFIG_DOC_ID = 'general';
 
-export const PRIVACY_NOTICE_VERSION = '2026-11-v1';
+export const PRIVACY_NOTICE_VERSION = '2026-12-v2';
 
 /**
  * Cambia a `false` si el comité organizador decide mostrar nombres completos en el padrón público.

@@ -7,6 +7,8 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import { isPlaceholderPaymentConfig } from '../utils/paymentConfig';
 import {
   buildParticipantNames,
+  cleanAcademia,
+  cleanEfectivoRecibidoPor,
   computeCountdown,
   deriveAgeCutoffs,
   extractEventDateParts,
@@ -15,6 +17,8 @@ import {
 import {
   AlertCircle,
   AlertTriangle,
+  Banknote,
+  Building2,
   Loader2,
   Sparkles,
   Lock,
@@ -53,8 +57,16 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
   const reviewDialogRef = useRef<HTMLDivElement>(null);
 
   const paymentBlocked = isPlaceholderPaymentConfig(config);
-  const leyendaConcepto =
-    config.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? '';
+  const leyendaConcepto = (
+    config.conceptoTransferencia ??
+    DEFAULT_CONFIG.conceptoTransferencia ??
+    ''
+  ).trim();
+  const cashInstructions = (
+    config.indicacionesEfectivo ??
+    DEFAULT_CONFIG.indicacionesEfectivo ??
+    ''
+  ).trim();
   const eventParts = extractEventDateParts(config.fechaIso);
   const cutoffs = deriveAgeCutoffs(config.fechaIso);
 
@@ -76,10 +88,14 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
     deadlinePassed,
     isWaitlistMode,
     isClosed,
+    isCashMode,
+    allowCash,
+    effectiveMethod,
     calculatedAge,
     isMinor,
     progressPercent,
     handleCopyClabe,
+    handleSelectPaymentMethod,
     handleReceiptSelected,
     handleRemoveReceipt,
     requestReviewStep,
@@ -91,6 +107,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
     onRegistrationSuccess,
     paymentBlocked,
   });
+
+  const academiaCleanedLength = formData.academia.trim().replace(/\s+/g, ' ').length;
+  const formBlockedByBank = !isWaitlistMode && !isCashMode && paymentBlocked;
 
   useFocusTrap(
     reviewDialogRef,
@@ -130,6 +149,8 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
           <p className="mt-2 text-emerald-200 text-xs sm:text-sm font-round">
             {isWaitlistMode
               ? 'El cupo titular está lleno. Regístrate sin pago previo y el comité te contactará por WhatsApp si se libera un lugar.'
+              : isCashMode
+              ? 'Completa tus datos para registrar tu inscripción en efectivo. Todos los campos marcados con asterisco (*) son obligatorios.'
               : 'Completa tus datos y adjunta tu recibo de pago. Todos los campos marcados con asterisco (*) son obligatorios.'}
           </p>
 
@@ -210,7 +231,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
             className="bg-[#0b3320] border-2 border-emerald-600/60 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-6"
           >
             {/* Placeholder payment blocker (3.4) */}
-            {!isWaitlistMode && paymentBlocked && (
+            {formBlockedByBank && (
               <div
                 role="alert"
                 data-testid="payment-placeholder-blocked"
@@ -222,7 +243,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                     Datos de pago no disponibles; contacta al organizador
                   </strong>
                   <span>
-                    El comité aún no ha publicado la CLABE bancaria definitiva en la plataforma. Por seguridad, el envío en línea se habilita en cuanto el organizador configure los datos de pago reales.
+                    {allowCash
+                      ? 'El comité aún no ha publicado la CLABE bancaria para transferencias. Puedes elegir "Pagué en efectivo" abajo o esperar la configuración bancaria.'
+                      : 'El comité aún no ha publicado la CLABE bancaria definitiva en la plataforma. Por seguridad, el envío en línea se habilita en cuanto el organizador configure los datos de pago reales.'}
                   </span>
                 </div>
               </div>
@@ -280,10 +303,26 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 NOMBRE COMPLETO DEL PARTICIPANTE <span className="text-red-400">*</span>
               </span>
               <span className="text-xs text-emerald-300 block mb-3 font-normal">
-                (Apellido paterno y nombre obligatorios; apellido materno opcional)
+                (Nombre y apellido paterno obligatorios; apellido materno opcional)
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label htmlFor="reg-nombre" className="text-[11px] text-emerald-300 block mb-1">
+                    Nombre(s) *
+                  </label>
+                  <input
+                    id="reg-nombre"
+                    type="text"
+                    autoComplete="given-name"
+                    placeholder="Ej. Sofía"
+                    aria-invalid={Boolean(errors.nombre)}
+                    aria-describedby={errors.nombre ? 'error-nombre' : undefined}
+                    value={formData.nombre}
+                    onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
+                    className="w-full bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                  />
+                </div>
                 <div>
                   <label htmlFor="reg-paterno" className="text-[11px] text-emerald-300 block mb-1">
                     Apellido Paterno *
@@ -313,22 +352,6 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                     aria-describedby={errors.nombre ? 'error-nombre' : undefined}
                     value={formData.materno}
                     onChange={(e) => setFormData({ ...formData, materno: e.target.value })}
-                    className="w-full bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="reg-nombre" className="text-[11px] text-emerald-300 block mb-1">
-                    Nombre(s) *
-                  </label>
-                  <input
-                    id="reg-nombre"
-                    type="text"
-                    autoComplete="given-name"
-                    placeholder="Ej. Sofía"
-                    aria-invalid={Boolean(errors.nombre)}
-                    aria-describedby={errors.nombre ? 'error-nombre' : undefined}
-                    value={formData.nombre}
-                    onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
                     className="w-full bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
                   />
                 </div>
@@ -712,205 +735,385 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
               </label>
             </div>
 
-            {/* Field 6: Mandatory Payment Receipt Upload (omitido en Lista de Espera) */}
-            {!isWaitlistMode && (
-              <div
-                data-testid="receipt-upload-section"
-                className={`bg-[#0e3b26] p-5 rounded-2xl border-2 transition-colors ${
-                  errors.recibo
-                    ? 'border-red-500/90'
-                    : receiptFile
-                    ? 'border-emerald-400/80'
-                    : 'border-amber-400/60'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <label
-                    htmlFor="reciboPagoInput"
-                    className="block text-sm sm:text-base font-bold text-white"
-                  >
-                    COMPROBANTE / RECIBO DE PAGO (${config.costo} MXN){' '}
-                    <span className="text-red-400">*</span>
-                  </label>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-400/40">
-                    Obligatorio
-                  </span>
-                </div>
+            {/* Optional Academia / Chess Club (Transferencia, Efectivo y Lista de Espera) */}
+            <div className="bg-[#0e3b26] p-5 rounded-2xl border border-emerald-700/60 transition-colors focus-within:border-amber-400">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label
+                  htmlFor="reg-academia"
+                  className="flex items-center gap-2 text-sm sm:text-base font-bold text-white"
+                >
+                  <Building2 size={17} className="text-amber-400 shrink-0" aria-hidden="true" />
+                  <span>Academia o club de ajedrez al que perteneces (si aplica)</span>
+                </label>
+                <span className="text-[11px] font-mono text-emerald-300 shrink-0">
+                  {academiaCleanedLength}/80
+                </span>
+              </div>
+              <span className="text-xs text-emerald-300 block mb-3 font-normal">
+                Déjalo vacío si no perteneces a ninguna. Este dato es privado y no se publica en el padrón.
+              </span>
 
-                {/* Datos bancarios o bloqueo por placeholder */}
-                {paymentBlocked ? (
-                  <div className="bg-amber-950/70 border border-amber-400/60 rounded-xl p-3.5 mb-4 text-xs text-amber-200">
-                    <strong>Datos de pago pendientes de configurar:</strong> contacta al comité organizador antes de realizar tu transferencia.
-                  </div>
-                ) : (
-                  <div className="bg-emerald-950/90 border border-emerald-800 rounded-xl p-3.5 mb-4 text-xs space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-amber-300 font-bold">
-                      <CreditCard size={14} aria-hidden="true" />
-                      <span>Datos para tu aportación (${config.costo}.00 MXN)</span>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-200">
-                      <span>
-                        Banco: <strong className="text-white">{config.banco}</strong> · Beneficiario / Titular:{' '}
-                        <strong className="text-white">{config.titular}</strong>
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between bg-black/35 px-3 py-2 rounded-lg border border-emerald-800/80">
-                      <span className="text-emerald-300">
-                        CLABE: <strong className="font-mono text-yellow-300">{config.clabe}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyClabe()}
-                        aria-label="Copiar CLABE interbancaria"
-                        className="inline-flex items-center gap-1 bg-emerald-800 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer"
-                      >
-                        {copiedClabe ? (
-                          <>
-                            <Check size={12} className="text-emerald-300" aria-hidden="true" />
-                            <span>CLABE copiada</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy size={12} aria-hidden="true" />
-                            <span>Copiar CLABE</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    {leyendaConcepto.trim() && (
+              <input
+                id="reg-academia"
+                data-testid="academia-input"
+                type="text"
+                autoComplete="organization"
+                maxLength={80}
+                placeholder="Ej. Club de Ajedrez Don Gonzalo / Academia Alfil"
+                aria-invalid={Boolean(errors.academia)}
+                aria-describedby={errors.academia ? 'error-academia' : undefined}
+                value={formData.academia}
+                onChange={(e) => setFormData({ ...formData, academia: e.target.value })}
+                className="w-full bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+              />
+
+              {errors.academia && (
+                <div
+                  id="error-academia"
+                  role="alert"
+                  className="flex items-center gap-1.5 text-red-400 text-xs font-semibold mt-2.5"
+                >
+                  <AlertCircle size={14} aria-hidden="true" />
+                  <span>{errors.academia}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Payment Section (Transfer vs Cash, omitted in Waitlist) */}
+            {!isWaitlistMode && (
+              <div className="space-y-4">
+                {allowCash && (
+                  <fieldset
+                    data-testid="payment-method-selector"
+                    className="bg-[#0e3b26] p-5 rounded-2xl border border-emerald-700/60 space-y-3"
+                  >
+                    <legend className="text-sm sm:text-base font-bold text-white mb-1">
+                      FORMA DE PAGO <span className="text-red-400">*</span>
+                    </legend>
+                    <span className="text-xs text-emerald-300 block">
+                      Elige cómo cubriste o cubrirás la cuota de recuperación (${config.costo} MXN)
+                    </span>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div
-                        data-testid="form-transfer-concept"
-                        className="bg-emerald-950/70 border border-emerald-800/80 rounded-lg p-2.5 space-y-1"
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                          effectiveMethod === 'transferencia'
+                            ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
+                            : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
+                        }`}
                       >
-                        <span className="text-[11px] font-bold text-amber-300 block">
-                          Concepto de transferencia
+                        <input
+                          id="pay-method-transfer"
+                          type="radio"
+                          name="metodoPago"
+                          value="transferencia"
+                          checked={effectiveMethod === 'transferencia'}
+                          onChange={() => handleSelectPaymentMethod('transferencia')}
+                          className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer shrink-0"
+                        />
+                        <label
+                          htmlFor="pay-method-transfer"
+                          className="text-xs block flex-1 cursor-pointer"
+                        >
+                          <span className="font-bold text-yellow-300 block">
+                            Transferencia (subiré mi comprobante)
+                          </span>
+                          <span className="text-emerald-200/90 mt-0.5 block">
+                            SPEI a la cuenta oficial con foto o PDF del recibo.
+                          </span>
+                        </label>
+                      </div>
+
+                      <div
+                        className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                          effectiveMethod === 'efectivo'
+                            ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
+                            : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
+                        }`}
+                      >
+                        <input
+                          id="pay-method-cash"
+                          data-testid="pay-method-cash-radio"
+                          type="radio"
+                          name="metodoPago"
+                          value="efectivo"
+                          checked={effectiveMethod === 'efectivo'}
+                          onChange={() => handleSelectPaymentMethod('efectivo')}
+                          className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer shrink-0"
+                        />
+                        <label
+                          htmlFor="pay-method-cash"
+                          className="text-xs block flex-1 cursor-pointer"
+                        >
+                          <span className="font-bold text-yellow-300 block">
+                            Pagué en efectivo
+                          </span>
+                          <span className="text-emerald-200/90 mt-0.5 block">
+                            Sin comprobante digital; el organizador valida el efectivo.
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  </fieldset>
+                )}
+
+                {isCashMode ? (
+                  <div
+                    data-testid="cash-payment-section"
+                    className="bg-[#0e3b26] p-5 rounded-2xl border-2 border-amber-400/60 space-y-4"
+                  >
+                    <div className="flex items-center gap-2 text-amber-300 font-bold text-sm sm:text-base">
+                      <Banknote size={20} aria-hidden="true" />
+                      <span>PAGO EN EFECTIVO (${config.costo} MXN)</span>
+                    </div>
+
+                    <div className="bg-amber-950/60 border border-amber-400/50 rounded-xl p-3.5 text-xs sm:text-sm text-amber-100 leading-relaxed">
+                      Tu registro quedará <strong>pendiente</strong> hasta que el organizador confirme tu pago en efectivo.
+                    </div>
+
+                    {cashInstructions && (
+                      <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3.5 text-xs text-emerald-100 space-y-1">
+                        <span className="font-bold text-amber-300 block">
+                          Indicaciones para pago en efectivo:
                         </span>
-                        <p className="text-[11px] text-emerald-200 whitespace-pre-line leading-relaxed">
-                          {leyendaConcepto}
-                        </p>
+                        <p className="whitespace-pre-line leading-relaxed">{cashInstructions}</p>
                       </div>
                     )}
-                    <p className="text-[11px] text-emerald-300/90">
-                      También puedes subir foto de tu recibo de pago en efectivo hecho en sede{' '}
-                      <strong>frente a la Placita de Constitución</strong>.
-                    </p>
-                  </div>
-                )}
 
-                <input
-                  ref={fileInputRef}
-                  id="reciboPagoInput"
-                  data-testid="receipt-file-input"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  aria-invalid={Boolean(errors.recibo)}
-                  aria-describedby={errors.recibo ? 'error-recibo' : undefined}
-                  onChange={(e) => void handleReceiptSelected(e.target.files?.[0])}
-                  className="sr-only"
-                />
-
-                {processingReceipt ? (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className="border-2 border-dashed border-amber-400/60 bg-emerald-950/60 rounded-2xl p-6 text-center flex flex-col items-center gap-2"
-                  >
-                    <Loader2 size={28} className="animate-spin text-amber-400" aria-hidden="true" />
-                    <p className="text-xs sm:text-sm font-bold text-amber-200">
-                      Validando y optimizando tu comprobante de pago...
-                    </p>
-                  </div>
-                ) : receiptFile ? (
-                  <div
-                    data-testid="receipt-preview"
-                    className="bg-emerald-950/90 border border-emerald-500/60 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4"
-                  >
-                    <div className="w-24 h-24 rounded-xl bg-black/50 border border-emerald-700 overflow-hidden flex items-center justify-center shrink-0">
-                      {receiptFile.mimeType === 'application/pdf' ? (
-                        <div className="text-center text-amber-300">
-                          <FileText size={32} className="mx-auto" aria-hidden="true" />
-                          <span className="text-[10px] font-bold block mt-1">PDF</span>
+                    <div>
+                      <label
+                        htmlFor="reg-efectivo-recibido-por"
+                        className="block text-xs sm:text-sm font-bold text-white mb-1"
+                      >
+                        ¿A quién le entregaste el efectivo? (opcional)
+                      </label>
+                      <span className="text-[11px] text-emerald-300 block mb-2">
+                        Si ya entregaste el efectivo a un organizador o en sede, anota su nombre (máx. 80 caracteres).
+                      </span>
+                      <input
+                        id="reg-efectivo-recibido-por"
+                        data-testid="cash-received-by-input"
+                        type="text"
+                        maxLength={80}
+                        placeholder="Ej. Eduardo Roqueta / Sede oficial"
+                        aria-invalid={Boolean(errors.efectivoRecibidoPor)}
+                        aria-describedby={
+                          errors.efectivoRecibidoPor ? 'error-efectivo-recibido' : undefined
+                        }
+                        value={formData.efectivoRecibidoPor}
+                        onChange={(e) =>
+                          setFormData({ ...formData, efectivoRecibidoPor: e.target.value })
+                        }
+                        className="w-full bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
+                      />
+                      {errors.efectivoRecibidoPor && (
+                        <div
+                          id="error-efectivo-recibido"
+                          role="alert"
+                          className="flex items-center gap-1.5 text-red-400 text-xs font-semibold mt-2"
+                        >
+                          <AlertCircle size={14} aria-hidden="true" />
+                          <span>{errors.efectivoRecibidoPor}</span>
                         </div>
-                      ) : (
-                        <img
-                          src={receiptFile.dataUrl}
-                          alt="Vista previa de tu recibo de pago"
-                          className="w-full h-full object-cover"
-                        />
                       )}
-                    </div>
-
-                    <div className="flex-1 text-center sm:text-left min-w-0">
-                      <div className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 mb-1">
-                        <FileImage size={14} aria-hidden="true" />
-                        <span>Comprobante listo para enviar</span>
-                      </div>
-                      <p className="text-xs sm:text-sm text-white font-semibold truncate">
-                        {receiptFile.fileName}
-                      </p>
-                      <p className="text-[11px] text-emerald-400">
-                        Tamaño optimizado: {Math.max(1, Math.round(receiptFile.fileSize / 1024))} KB
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl border border-emerald-600 transition-colors cursor-pointer"
-                      >
-                        Cambiar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRemoveReceipt}
-                        aria-label="Quitar comprobante de pago"
-                        className="bg-red-950/80 hover:bg-red-900 text-red-300 p-2 rounded-xl border border-red-700/70 transition-colors cursor-pointer"
-                        title="Quitar recibo"
-                      >
-                        <Trash2 size={16} />
-                      </button>
                     </div>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      void handleReceiptSelected(e.dataTransfer.files?.[0]);
-                    }}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="w-full border-2 border-dashed border-emerald-600/80 hover:border-amber-400 bg-emerald-950/60 hover:bg-emerald-950/90 rounded-2xl p-6 text-center cursor-pointer transition-all group"
-                  >
-                    <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-300 border border-amber-400/35 mx-auto flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
-                      <Upload size={22} aria-hidden="true" />
-                    </div>
-                    <p className="text-sm font-bold text-white">
-                      Haz clic aquí o arrastra la foto de tu recibo de pago
-                    </p>
-                    <p className="text-xs text-emerald-300 mt-1">
-                      Formatos aceptados: JPG, PNG, WEBP o PDF (máx. 8 MB)
-                    </p>
-                  </button>
-                )}
-
-                <div className="mt-3 flex items-start gap-2 text-[11px] text-emerald-300/90 bg-emerald-950/60 px-3 py-2 rounded-xl border border-emerald-800/70">
-                  <ShieldCheck size={15} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>
-                    <strong>Almacenamiento privado:</strong> Tu recibo y su enlace directo se guardan en una bóveda segura visible <strong>únicamente para los administradores</strong> del torneo. Nunca se publica en el padrón.
-                  </span>
-                </div>
-
-                {errors.recibo && (
                   <div
-                    id="error-recibo"
-                    role="alert"
-                    data-testid="receipt-error"
-                    className="flex items-start gap-1.5 text-red-400 text-xs font-semibold mt-3 p-2.5 bg-red-950/50 rounded-lg border border-red-800/80"
+                    data-testid="receipt-upload-section"
+                    className={`bg-[#0e3b26] p-5 rounded-2xl border-2 transition-colors ${
+                      errors.recibo
+                        ? 'border-red-500/90'
+                        : receiptFile
+                        ? 'border-emerald-400/80'
+                        : 'border-amber-400/60'
+                    }`}
                   >
-                    <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{errors.recibo}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <label
+                        htmlFor="reciboPagoInput"
+                        className="block text-sm sm:text-base font-bold text-white"
+                      >
+                        COMPROBANTE / RECIBO DE PAGO (${config.costo} MXN){' '}
+                        <span className="text-red-400">*</span>
+                      </label>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-amber-400/20 text-amber-300 px-2.5 py-0.5 rounded-full border border-amber-400/40">
+                        Obligatorio
+                      </span>
+                    </div>
+
+                    {/* Datos bancarios o bloqueo por placeholder */}
+                    {paymentBlocked ? (
+                      <div className="bg-amber-950/70 border border-amber-400/60 rounded-xl p-3.5 mb-4 text-xs text-amber-200">
+                        <strong>Datos de pago pendientes de configurar:</strong> contacta al comité organizador antes de realizar tu transferencia.
+                      </div>
+                    ) : (
+                      <div className="bg-emerald-950/90 border border-emerald-800 rounded-xl p-3.5 mb-4 text-xs space-y-2.5">
+                        <div className="flex items-center gap-1.5 text-amber-300 font-bold">
+                          <CreditCard size={14} aria-hidden="true" />
+                          <span>Datos para tu aportación (${config.costo}.00 MXN)</span>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-emerald-200">
+                          <span>
+                            Banco: <strong className="text-white">{config.banco}</strong> · Beneficiario / Titular:{' '}
+                            <strong className="text-white">{config.titular}</strong>
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between bg-black/35 px-3 py-2 rounded-lg border border-emerald-800/80">
+                          <span className="text-emerald-300">
+                            CLABE: <strong className="font-mono text-yellow-300">{config.clabe}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyClabe()}
+                            aria-label="Copiar CLABE interbancaria"
+                            className="inline-flex items-center gap-1 bg-emerald-800 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer"
+                          >
+                            {copiedClabe ? (
+                              <>
+                                <Check size={12} className="text-emerald-300" aria-hidden="true" />
+                                <span>CLABE copiada</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} aria-hidden="true" />
+                                <span>Copiar CLABE</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        {leyendaConcepto && (
+                          <div
+                            data-testid="form-transfer-concept"
+                            className="bg-emerald-950/70 border border-emerald-800/80 rounded-xl p-2.5 space-y-1"
+                          >
+                            <span className="text-[11px] font-bold text-amber-300 block">
+                              Concepto de transferencia
+                            </span>
+                            <p className="text-[11px] text-emerald-100/95 leading-relaxed whitespace-pre-line">
+                              {leyendaConcepto}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <input
+                      ref={fileInputRef}
+                      id="reciboPagoInput"
+                      data-testid="receipt-file-input"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf"
+                      aria-invalid={Boolean(errors.recibo)}
+                      aria-describedby={errors.recibo ? 'error-recibo' : undefined}
+                      onChange={(e) => void handleReceiptSelected(e.target.files?.[0])}
+                      className="sr-only"
+                    />
+
+                    {processingReceipt ? (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className="border-2 border-dashed border-amber-400/60 bg-emerald-950/60 rounded-2xl p-6 text-center flex flex-col items-center gap-2"
+                      >
+                        <Loader2 size={28} className="animate-spin text-amber-400" aria-hidden="true" />
+                        <p className="text-xs sm:text-sm font-bold text-amber-200">
+                          Validando y optimizando tu comprobante de pago...
+                        </p>
+                      </div>
+                    ) : receiptFile ? (
+                      <div
+                        data-testid="receipt-preview"
+                        className="bg-emerald-950/90 border border-emerald-500/60 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4"
+                      >
+                        <div className="w-24 h-24 rounded-xl bg-black/50 border border-emerald-700 overflow-hidden flex items-center justify-center shrink-0">
+                          {receiptFile.mimeType === 'application/pdf' ? (
+                            <div className="text-center text-amber-300">
+                              <FileText size={32} className="mx-auto" aria-hidden="true" />
+                              <span className="text-[10px] font-bold block mt-1">PDF</span>
+                            </div>
+                          ) : (
+                            <img
+                              src={receiptFile.dataUrl}
+                              alt="Vista previa de tu recibo de pago"
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+
+                        <div className="flex-1 text-center sm:text-left min-w-0">
+                          <div className="inline-flex items-center gap-1 text-xs font-bold text-emerald-300 mb-1">
+                            <FileImage size={14} aria-hidden="true" />
+                            <span>Comprobante listo para enviar</span>
+                          </div>
+                          <p className="text-xs sm:text-sm text-white font-semibold truncate">
+                            {receiptFile.fileName}
+                          </p>
+                          <p className="text-[11px] text-emerald-400">
+                            Tamaño optimizado: {Math.max(1, Math.round(receiptFile.fileSize / 1024))} KB
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl border border-emerald-600 transition-colors cursor-pointer"
+                          >
+                            Cambiar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRemoveReceipt}
+                            aria-label="Quitar comprobante de pago"
+                            className="bg-red-950/80 hover:bg-red-900 text-red-300 p-2 rounded-xl border border-red-700/70 transition-colors cursor-pointer"
+                            title="Quitar recibo"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          void handleReceiptSelected(e.dataTransfer.files?.[0]);
+                        }}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full border-2 border-dashed border-emerald-600/80 hover:border-amber-400 bg-emerald-950/60 hover:bg-emerald-950/90 rounded-2xl p-6 text-center cursor-pointer transition-all group"
+                      >
+                        <div className="w-12 h-12 rounded-2xl bg-amber-400/15 text-amber-300 border border-amber-400/35 mx-auto flex items-center justify-center mb-3 group-hover:scale-105 transition-transform">
+                          <Upload size={22} aria-hidden="true" />
+                        </div>
+                        <p className="text-sm font-bold text-white">
+                          Haz clic aquí o arrastra la foto de tu recibo de pago
+                        </p>
+                        <p className="text-xs text-emerald-300 mt-1">
+                          Formatos aceptados: JPG, PNG, WEBP o PDF (máx. 8 MB)
+                        </p>
+                      </button>
+                    )}
+
+                    <div className="mt-3 flex items-start gap-2 text-[11px] text-emerald-300/90 bg-emerald-950/60 px-3 py-2 rounded-xl border border-emerald-800/70">
+                      <ShieldCheck size={15} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>
+                        <strong>Almacenamiento privado:</strong> Tu recibo y su enlace directo se guardan en una bóveda segura visible <strong>únicamente para los administradores</strong> del torneo. Nunca se publica en el padrón.
+                      </span>
+                    </div>
+
+                    {errors.recibo && (
+                      <div
+                        id="error-recibo"
+                        role="alert"
+                        data-testid="receipt-error"
+                        className="flex items-start gap-1.5 text-red-400 text-xs font-semibold mt-3 p-2.5 bg-red-950/50 rounded-lg border border-red-800/80"
+                      >
+                        <AlertCircle size={16} className="shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>{errors.recibo}</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -961,7 +1164,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={isSubmitting || processingReceipt || (!isWaitlistMode && paymentBlocked)}
+                disabled={isSubmitting || processingReceipt || formBlockedByBank}
                 data-testid="submit-registration-btn"
                 className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-50 text-emerald-950 font-festive font-black py-4 px-6 rounded-2xl text-lg sm:text-xl shadow-[0_6px_25px_rgba(250,204,21,0.4)] transition-all flex items-center justify-center gap-2 transform active:scale-98 cursor-pointer"
               >
@@ -1034,6 +1237,14 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 <span className="text-emerald-300">Categoría:</span>
                 <strong className="text-amber-300">{formData.categoria}</strong>
               </div>
+              {cleanAcademia(formData.academia) && (
+                <div className="flex justify-between gap-2 border-b border-emerald-800/70 pb-1.5">
+                  <span className="text-emerald-300">Academia o club:</span>
+                  <strong className="text-white text-right">
+                    {cleanAcademia(formData.academia)}
+                  </strong>
+                </div>
+              )}
               <div className="flex justify-between gap-2 border-b border-emerald-800/70 pb-1.5">
                 <span className="text-emerald-300">Fecha nac.:</span>
                 <strong className="text-white font-mono">{formData.fechaNacimiento}</strong>
@@ -1054,7 +1265,23 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                   <strong className="text-amber-200 text-right">{formData.nombreTutor}</strong>
                 </div>
               )}
-              {!isWaitlistMode && receiptFile && (
+              {!isWaitlistMode && (
+                <div className="flex justify-between gap-2 border-b border-emerald-800/70 pb-1.5">
+                  <span className="text-emerald-300">Forma de pago:</span>
+                  <strong className="text-amber-300">
+                    {isCashMode ? 'Efectivo (pendiente de confirmar)' : 'Transferencia SPEI'}
+                  </strong>
+                </div>
+              )}
+              {!isWaitlistMode && isCashMode && cleanEfectivoRecibidoPor(formData.efectivoRecibidoPor) && (
+                <div className="flex justify-between gap-2 border-b border-emerald-800/70 pb-1.5">
+                  <span className="text-emerald-300">Efectivo entregado a:</span>
+                  <strong className="text-white text-right">
+                    {cleanEfectivoRecibidoPor(formData.efectivoRecibidoPor)}
+                  </strong>
+                </div>
+              )}
+              {!isWaitlistMode && !isCashMode && receiptFile && (
                 <div className="flex justify-between gap-2 pt-0.5">
                   <span className="text-emerald-300">Comprobante:</span>
                   <strong className="text-emerald-300 truncate max-w-[220px]">

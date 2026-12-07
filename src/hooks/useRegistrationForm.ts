@@ -1,5 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Participant, TournamentCategory, TournamentConfig } from '../types/tournament';
+import {
+  Participant,
+  PaymentMethod,
+  TournamentCategory,
+  TournamentConfig,
+} from '../types/tournament';
 import {
   createRegistrationAttemptIds,
   registerParticipant,
@@ -8,6 +13,8 @@ import {
 import {
   buildParticipantNames,
   calculateAgeAtTournament,
+  cleanAcademia,
+  cleanEfectivoRecibidoPor,
   validateRegistrationInput,
   RegistrationValidationErrors,
   PRIVACY_NOTICE_VERSION,
@@ -28,6 +35,9 @@ export interface RegistrationFormState {
   tieneEloFide: boolean;
   esFemenil: boolean;
   esAficionado: boolean;
+  academia: string;
+  metodoPago: PaymentMethod;
+  efectivoRecibidoPor: string;
   aceptoAviso: boolean;
   consentimientoTutor: boolean;
   nombreTutor: string;
@@ -45,6 +55,9 @@ const EMPTY_FORM: RegistrationFormState = {
   tieneEloFide: false,
   esFemenil: false,
   esAficionado: false,
+  academia: '',
+  metodoPago: 'transferencia',
+  efectivoRecibidoPor: '',
   aceptoAviso: false,
   consentimientoTutor: false,
   nombreTutor: '',
@@ -78,6 +91,9 @@ function loadSessionDraft(preselected?: TournamentCategory | null): Registration
       tieneEloFide: hasEloFide,
       esFemenil: Boolean(parsed.esFemenil),
       esAficionado: hasEloFide ? false : Boolean(parsed.esAficionado),
+      academia: String(parsed.academia || ''),
+      metodoPago: parsed.metodoPago === 'efectivo' ? 'efectivo' : 'transferencia',
+      efectivoRecibidoPor: String(parsed.efectivoRecibidoPor || ''),
       nombreTutor: String(parsed.nombreTutor || ''),
     };
   } catch {
@@ -165,6 +181,11 @@ export function useRegistrationForm(options: {
     config.habilitarListaEspera !== false;
   const isClosed = !config.inscripcionesAbiertas || deadlinePassed || (isFull && !isWaitlistMode);
 
+  const allowCash = config.permitirPagoEfectivo === true;
+  const effectiveMethod: PaymentMethod =
+    allowCash && formData.metodoPago === 'efectivo' ? 'efectivo' : 'transferencia';
+  const isCashMode = !isWaitlistMode && effectiveMethod === 'efectivo';
+
   const calculatedAge = calculateAgeAtTournament(formData.fechaNacimiento, config.fechaIso);
   const isMinor = calculatedAge !== null && calculatedAge < 18;
 
@@ -174,7 +195,9 @@ export function useRegistrationForm(options: {
     Boolean(formData.fechaNacimiento && (!isMinor || (formData.consentimientoTutor && formData.nombreTutor.trim().length >= 3))),
     Boolean(formData.whatsapp.replace(/\D/g, '').length === 10 && formData.correo.includes('@')),
     Boolean(formData.categoria),
-    isWaitlistMode ? formData.aceptoAviso : Boolean(receiptFile && formData.aceptoAviso),
+    isWaitlistMode || isCashMode
+      ? formData.aceptoAviso
+      : Boolean(receiptFile && formData.aceptoAviso),
   ].filter(Boolean).length;
   const progressPercent = Math.round((completedSteps / 5) * 100);
 
@@ -186,6 +209,17 @@ export function useRegistrationForm(options: {
       copyTimerRef.current = setTimeout(() => setCopiedClabe(false), 2200);
     }
   }, [config.clabe]);
+
+  const handleSelectPaymentMethod = useCallback((method: PaymentMethod) => {
+    attemptIdsRef.current = null;
+    setFormData((prev) => ({ ...prev, metodoPago: method }));
+    setErrors((prev) => ({
+      ...prev,
+      recibo: undefined,
+      efectivoRecibidoPor: undefined,
+      general: undefined,
+    }));
+  }, []);
 
   const handleReceiptSelected = async (file: File | null | undefined) => {
     if (!file) return;
@@ -231,7 +265,10 @@ export function useRegistrationForm(options: {
         aceptoAviso: formData.aceptoAviso,
         consentimientoTutor: formData.consentimientoTutor,
         nombreTutor: formData.nombreTutor,
-        requireReceipt: !isWaitlistMode,
+        requireReceipt: !isWaitlistMode && !isCashMode,
+        metodoPago: isCashMode ? 'efectivo' : 'transferencia',
+        efectivoRecibidoPor: isCashMode ? formData.efectivoRecibidoPor : undefined,
+        academia: formData.academia,
       },
       config.fechaIso
     );
@@ -249,10 +286,10 @@ export function useRegistrationForm(options: {
       });
       return;
     }
-    if (!isWaitlistMode && paymentBlocked) {
+    if (!isWaitlistMode && !isCashMode && paymentBlocked) {
       setErrors({
         general:
-          'Los datos bancarios de pago aún no están configurados. Contacta al organizador antes de inscribirte.',
+          'Los datos bancarios de pago aún no están configurados. Contacta al organizador antes de inscribirte por transferencia.',
       });
       return;
     }
@@ -264,7 +301,7 @@ export function useRegistrationForm(options: {
 
   const confirmAndSubmit = async () => {
     if (submitLockRef.current) return;
-    if (isClosed || (!isWaitlistMode && paymentBlocked) || formData.website) return;
+    if (isClosed || (!isWaitlistMode && !isCashMode && paymentBlocked) || formData.website) return;
 
     if (Date.now() < cooldownUntilRef.current) {
       setErrors({ general: 'Por favor espera unos segundos antes de volver a intentarlo.' });
@@ -281,7 +318,7 @@ export function useRegistrationForm(options: {
       return;
     }
 
-    if (!validate() || (!isWaitlistMode && !receiptFile)) {
+    if (!validate() || (!isWaitlistMode && !isCashMode && !receiptFile)) {
       setShowReviewStep(false);
       return;
     }
@@ -300,6 +337,10 @@ export function useRegistrationForm(options: {
       const cleanWhatsapp = formData.whatsapp.replace(/\D/g, '');
       const cleanEmail = formData.correo.trim().toLowerCase();
       const consentTime = new Date().toISOString();
+      const cleanedAcademia = cleanAcademia(formData.academia);
+      const cleanedRecibidoPor = isCashMode
+        ? cleanEfectivoRecibidoPor(formData.efectivoRecibidoPor)
+        : undefined;
 
       if (isWaitlistMode) {
         const res = await registerWaitlistEntry(
@@ -314,6 +355,7 @@ export function useRegistrationForm(options: {
               formData.categoria === 'Libre' && !formData.tieneEloFide
                 ? formData.esAficionado
                 : false,
+            ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
             aceptoAviso: true,
             aceptoAvisoVersion: PRIVACY_NOTICE_VERSION,
             fechaConsentimiento: consentTime,
@@ -327,7 +369,7 @@ export function useRegistrationForm(options: {
           config.fechaIso
         );
         setWaitlistFolio(res.folio);
-      } else if (receiptFile) {
+      } else {
         if (!attemptIdsRef.current) {
           attemptIdsRef.current = createRegistrationAttemptIds();
         }
@@ -345,6 +387,9 @@ export function useRegistrationForm(options: {
               formData.categoria === 'Libre' && !formData.tieneEloFide
                 ? formData.esAficionado
                 : false,
+            metodoPago: isCashMode ? 'efectivo' : 'transferencia',
+            ...(cleanedRecibidoPor ? { efectivoRecibidoPor: cleanedRecibidoPor } : {}),
+            ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
             aceptoAviso: true,
             aceptoAvisoVersion: PRIVACY_NOTICE_VERSION,
             fechaConsentimiento: consentTime,
@@ -355,7 +400,7 @@ export function useRegistrationForm(options: {
                 }
               : {}),
           },
-          receiptFile,
+          isCashMode ? null : receiptFile,
           { idempotencyIds, eventFechaIso: config.fechaIso }
         );
 
@@ -372,11 +417,16 @@ export function useRegistrationForm(options: {
             formData.categoria === 'Libre' && !formData.tieneEloFide
               ? formData.esAficionado
               : false,
+          metodoPago: isCashMode ? 'efectivo' : 'transferencia',
+          ...(cleanedRecibidoPor ? { efectivoRecibidoPor: cleanedRecibidoPor } : {}),
+          ...(cleanedAcademia ? { academia: cleanedAcademia } : {}),
           estatusPago: 'pendiente',
           fechaRegistro: consentTime,
-          tieneRecibo: true,
-          reciboId: res.reciboId,
-          reciboNombreArchivo: receiptFile.fileName,
+          tieneRecibo: !isCashMode,
+          ...(res.reciboId ? { reciboId: res.reciboId } : {}),
+          ...(!isCashMode && receiptFile?.fileName
+            ? { reciboNombreArchivo: receiptFile.fileName }
+            : {}),
           aceptoAviso: true,
           aceptoAvisoVersion: PRIVACY_NOTICE_VERSION,
           fechaConsentimiento: consentTime,
@@ -429,10 +479,14 @@ export function useRegistrationForm(options: {
     isFull,
     isWaitlistMode,
     isClosed,
+    isCashMode,
+    allowCash,
+    effectiveMethod,
     calculatedAge,
     isMinor,
     progressPercent,
     handleCopyClabe,
+    handleSelectPaymentMethod,
     handleReceiptSelected,
     handleRemoveReceipt,
     requestReviewStep,

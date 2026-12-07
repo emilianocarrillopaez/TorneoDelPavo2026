@@ -28,6 +28,7 @@ import {
   fetchPublicParticipantsCount,
 } from './services/tournamentService';
 import { testConnection } from './lib/firebase';
+import { shouldShowPublicCounter } from './utils/tournamentUtils';
 import { AlertCircle, ArrowLeft, Loader2, Lock, Shield, X } from 'lucide-react';
 
 // Carga diferida del panel administrativo (incluye jsPDF y ExcelJS bajo demanda)
@@ -350,6 +351,7 @@ export function TournamentApp() {
         currentView={currentView}
         placesLeft={placesLeft}
         isCountLoading={isCountLoading}
+        showPublicCounter={shouldShowPublicCounter(config)}
       />
 
       {urlErrorNotice && (

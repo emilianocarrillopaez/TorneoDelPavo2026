@@ -8,6 +8,7 @@ interface NavbarProps {
   currentView?: 'home' | 'participantes';
   placesLeft?: number;
   isCountLoading?: boolean;
+  showPublicCounter?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -17,6 +18,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   currentView = 'home',
   placesLeft,
   isCountLoading = false,
+  showPublicCounter = true,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
@@ -109,10 +111,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Actions */}
           <div className="hidden sm:flex items-center gap-2.5">
             {isCountLoading ? (
-              <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/60 text-emerald-300 border border-emerald-700/40">
-                Consultando cupo...
-              </span>
-            ) : placesLeft !== undefined ? (
+              showPublicCounter ? (
+                <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/60 text-emerald-300 border border-emerald-700/40">
+                  Consultando cupo...
+                </span>
+              ) : null
+            ) : placesLeft !== undefined && (showPublicCounter || placesLeft <= 0) ? (
               <span className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-900/80 text-amber-300 border border-emerald-600/40">
                 {placesLeft > 0 ? `${placesLeft} disp.` : 'Cupo lleno'}
               </span>

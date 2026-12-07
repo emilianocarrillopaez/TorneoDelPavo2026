@@ -88,15 +88,16 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
             <h4 className="font-bold text-amber-300">2. Datos personales que recabamos</h4>
             <p>
               Nombre completo, fecha de nacimiento (para validar la categoría Juvenil ≤ 18 años al{' '}
-              {cutoffs.eventDateSpanish}), número de WhatsApp, correo electrónico, categoría y distinciones deportivas, comprobante de pago y, en el caso de menores de 18 años, nombre completo y autorización expresa de su madre, padre o tutor.
+              {cutoffs.eventDateSpanish}), número de WhatsApp, correo electrónico, categoría y distinciones deportivas,{' '}
+              <strong>academia o club de ajedrez (de forma opcional)</strong>, método y comprobante de pago (cuando aplique) y, en el caso de menores de 18 años, nombre completo y autorización expresa de su madre, padre o tutor.
             </p>
           </section>
 
           <section>
             <h4 className="font-bold text-amber-300">3. Finalidades del tratamiento</h4>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Gestionar tu inscripción o lugar en lista de espera, folio de registro y validación de cuota de recuperación.</li>
-              <li>Asignar correctamente la categoría de juego y premios especiales.</li>
+              <li>Gestionar tu inscripción o lugar en lista de espera, folio de registro, constancia local en navegador y validación de cuota de recuperación (transferencia o efectivo).</li>
+              <li>Asignar correctamente la categoría de juego, premios especiales y organización de emparejamientos (incluyendo, si la proporcionaste, tu academia o club de ajedrez).</li>
               <li>Enviar avisos operativos, emparejamientos o aclaraciones sobre tu participación.</li>
               <li>Integrar el listado de participantes y emparejamientos con nombres completos sin abreviar, visible únicamente para administradores y organizadores del torneo.</li>
             </ul>
@@ -105,7 +106,9 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
           <section>
             <h4 className="font-bold text-amber-300">4. Confidencialidad y transferencia de datos</h4>
             <p>
-              Tus datos personales, de contacto (correo y WhatsApp), nombre de tutor y comprobantes de pago <strong>no se venden ni transfieren a terceros</strong> y permanecen en colecciones restringidas visibles únicamente para los administradores y organizadores autorizados del torneo. El listado de inscritos no se expone al público general.
+              Tus datos personales, de contacto (correo y WhatsApp),{' '}
+              <strong>academia o club de ajedrez</strong>, forma de pago, nombre de tutor y comprobantes de pago{' '}
+              <strong>no se venden ni transfieren a terceros</strong>, no se publican en el padrón público y permanecen en colecciones restringidas visibles únicamente para los administradores y organizadores autorizados del torneo.
             </p>
           </section>
 

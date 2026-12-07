@@ -32,14 +32,35 @@ Esta guía explica paso a paso cómo operar el torneo desde el panel de administ
 
 ## 3. Cómo dar de alta o editar un participante manualmente
 
-- **Registrar manualmente (ej. pago en efectivo en mesa):**
-  1. Presiona el botón amarillo **Nuevo** en la barra superior de **Inscritos y Recibos**.
-  2. Llena los datos del jugador, selecciona categoría (**Libre** o **Juvenil**), estatus de pago y adjunta recibo si aplica.
+- **Registrar manualmente (ej. pago en efectivo en mesa o conversión de lista de espera):**
+  1. Presiona el botón amarillo **Nuevo** en la barra superior de **Inscritos y Recibos** (o el botón **Convertir** dentro de *Lista de espera*).
+  2. Llena los datos del jugador (incluida opcionalmente su **Academia o club**), elige la **Forma de pago** (**Transferencia** o **Efectivo**), estatus de pago y adjunta recibo si aplica.
   3. Presiona guardar. Si registras a un menor de edad, el sistema te pedirá confirmar el permiso del padre o tutor.
+- **Activar y confirmar pagos en efectivo (público):**
+  1. Por defecto, el pago en efectivo está **apagado** en el formulario público. Para habilitarlo, entra a **Convocatoria**, activa **Pago en efectivo: Activado**, revisa las **Indicaciones para pago en efectivo** (dónde, a quién y hasta cuándo) y guarda.
+  2. Todos los registros públicos en efectivo nacen siempre como **Pendiente** y muestran la etiqueta **Efectivo** en la tabla.
+  3. Usa el filtro **Efectivo pendiente** en **Inscritos y Recibos** para revisar quién falta de liquidar.
+  4. Una vez recibido el dinero, presiona **Confirmar pago en efectivo** directamente en la fila del participante (quedará registrado tu nombre y hora de confirmación).
 - **Corregir datos de un inscrito:**
   1. En la fila del jugador, haz clic en el icono de lápiz (**Editar**) a la derecha.
-  2. Corrige el nombre, categoría, teléfono o estatus y guarda.
-  3. Si necesitas revisar qué cambios se hicieron y quién aprobó un pago, presiona el icono de reloj (**Historial**).
+  2. Corrige el nombre, **Academia o club**, forma de pago, categoría, teléfono o estatus y guarda.
+  3. Si necesitas revisar qué cambios se hicieron y quién aprobó un pago o marcó una constancia como enviada, presiona el icono de reloj (**Historial**).
+
+---
+
+## 3B. Constancias de registro en PDF (individual y en lote)
+
+> **Aclaración técnica importante:** una página web gratuita **no puede enviar mensajes de WhatsApp por sí sola** (eso exige la API oficial de WhatsApp Business y un servidor con costo y verificación). La solución es **semiautomática**: la constancia PDF se genera localmente en el navegador y se comparte con un toque hacia WhatsApp.
+
+- **Constancia individual:**
+  1. En la columna **Acciones** de **Inscritos y Recibos**, haz clic en el botón **Constancia** del participante.
+  2. Verás su estado actual (*Pago en revisión (transferencia)*, *Pago en efectivo pendiente de confirmar* o *Pago confirmado*).
+  3. Usa **Descargar PDF** (`constancia-<FOLIO>.pdf`), **Compartir archivo** (desde celular o navegador compatible) o **Enviar por WhatsApp** (abre `wa.me` al número del jugador con mensaje prellenado; solo toca enviar y adjunta el PDF).
+  4. Presiona **Marcar constancia como enviada** para guardar fecha y responsable en la bitácora del participante.
+- **Constancias en lote (PDF múltiple):**
+  1. Selecciona varios jugadores con las casillas de la izquierda (o usa los filtros visibles).
+  2. Presiona **Constancias (PDF múltiple)** en la barra superior o de selección.
+  3. El sistema genera un solo archivo PDF con una página por persona, mostrando el progreso (*«Procesados X de Y»*) sin congelar la pantalla.
 
 ---
 
@@ -61,7 +82,7 @@ Cuando se alcanza el cupo máximo (100 lugares por defecto), el formulario públ
 
 1. En **Inscritos y Recibos**, entra a la subvista **Lista de espera**.
 2. Si se libera un lugar (por baja o cancelación), presiona el número de **WhatsApp** del primer interesado para abrir un mensaje listo con su folio.
-3. Cambia su columna **Estatus** de *En espera* a **Contactado**, y una vez que pague e ingrese como participante, cámbialo a **Convertido** (e inscríbelo con el botón **Nuevo**).
+3. Cambia su columna **Estatus** de *En espera* a **Contactado**, o presiona el botón amarillo **Convertir** para darlo de alta como participante (se copiarán automáticamente sus datos, incluida su academia si la capturó, y la entrada quedará marcada como **Convertido**).
 4. Para mantener limpia la lista después de varios días o al cerrar el evento, presiona **Vaciar convertidos / antiguos** para borrar las entradas ya atendidas o de más de 14 días.
 
 ---
@@ -79,12 +100,12 @@ El sistema bloquea automáticamente inscripciones repetidas con el mismo correo 
 
 ## 7. Cómo exportar listas (PDF, Excel, CSV y sistema Suizo)
 
-En la barra superior de **Inscritos y Recibos**, usa los filtros (categoría, pago, recibo o búsqueda) si deseas exportar solo un subgrupo, o marca casillas específicas. Luego presiona:
+En la barra superior de **Inscritos y Recibos**, usa los filtros (categoría, pago —incluido **Efectivo pendiente**—, **academia/club**, recibo o búsqueda sin distinción de acentos ni mayúsculas) si deseas exportar solo un subgrupo, o marca casillas específicas. Luego presiona:
 
-- **PDF:** genera un reporte listo para imprimir o compartir en WhatsApp con el comité.
-- **Excel:** descarga el libro `.xlsx` con hojas separadas de participantes, estadísticas y recaudación.
+- **PDF:** genera un reporte listo para imprimir o compartir en WhatsApp con el comité (incluye academia y forma de pago).
+- **Excel:** descarga el libro `.xlsx` con hojas separadas de participantes, estadísticas y recaudación (incluye academia y forma de pago).
 - **CSV:** tabla plana compatible con cualquier hoja de cálculo.
-- **Suizo:** descarga un archivo limpio con nombre, categoría y estatus listo para importar en programas de emparejamiento (como Swiss-Manager o Vega).
+- **Suizo:** descarga un archivo limpio con nombre, club/academia, categoría y estatus listo para importar en programas de emparejamiento (como Swiss-Manager o Vega).
 
 ---
 
@@ -113,9 +134,11 @@ En la barra superior de **Inscritos y Recibos**, usa los filtros (categoría, pa
 
 ## 10. Convocatoria y Patrocinadores
 
-- **Pestaña Convocatoria:** actualiza sede, costo, cupo, datos bancarios, fecha límite o los textos de premiación y reglamento.
+- **Pestaña Convocatoria:** actualiza sede, costo, cupo, datos bancarios, **Concepto de transferencia (leyenda pública)** (máx. 500 caracteres), **Indicaciones generales de pago**, fecha límite o los textos de premiación y reglamento.
+  - **Contador público visible/oculto:** usa el botón **Contador público: Visible / Oculto** en la parte superior para mostrar u ocultar cifras numéricas de inscritos, lugares disponibles y barra de porcentaje en la vista pública. *(Nota: ocultar el número solo lo oculta en la interfaz; si el padrón sigue siendo público, cualquiera puede contar nombres manualmente. Las vistas de administración siempre muestran los números completos).*
+  - **Pago en efectivo:** usa el interruptor **Pago en efectivo: Activado / Apagado** en la tarjeta correspondiente y edita las **Indicaciones para pago en efectivo** (máx. 500 caracteres).
   - Puedes usar los interruptores superiores (**Inscripciones Abiertas / Cerradas** y **Lista de espera activa / desactivada**) para abrir o pausar el formulario al instante.
-  - El botón **Restaurar valores por defecto** recupera los textos base y los patrocinadores originales **sin borrar** tus datos bancarios reales ni tu WhatsApp.
+  - El botón **Restaurar valores por defecto** recupera los textos base y los patrocinadores originales **sin borrar** tus datos bancarios reales, tu WhatsApp ni tus ajustes actuales de contador/efectivo/concepto.
   - Presiona siempre **Guardar Cambios de Convocatoria** al terminar.
 - **Pestaña Patrocinadores:** usa **Agregar Patrocinador** para subir un logotipo nuevo (`JPG`, `PNG` o `WEBP`), cambiar el orden en el carrusel o usar el icono del ojo para ocultar temporalmente a un patrocinador sin eliminarlo.
 

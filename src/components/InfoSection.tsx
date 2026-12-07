@@ -17,6 +17,7 @@ import {
   formatWhatsAppUrl,
   buildGoogleCalendarUrl,
   buildEventIcsDataUri,
+  shouldShowPublicCounter,
 } from '../utils/tournamentUtils';
 import { copyTextSafely, isPlaceholderPaymentConfig } from '../utils/paymentConfig';
 
@@ -40,13 +41,22 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
     };
   }, []);
 
+  const showCounter = shouldShowPublicCounter(config);
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
   const safeMapUrl = safeHttpUrl(config.mapaUrl) || 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6';
   const googleCalendarUrl = buildGoogleCalendarUrl(config);
   const eventIcsDataUri = buildEventIcsDataUri(config);
   const paymentBlocked = isPlaceholderPaymentConfig(config);
-  const leyendaConcepto =
-    config.conceptoTransferencia ?? DEFAULT_CONFIG.conceptoTransferencia ?? '';
+  const leyendaConcepto = (
+    config.conceptoTransferencia ??
+    DEFAULT_CONFIG.conceptoTransferencia ??
+    ''
+  ).trim();
+  const cashInstructions = (
+    config.indicacionesEfectivo ??
+    DEFAULT_CONFIG.indicacionesEfectivo ??
+    ''
+  ).trim();
   const safeWhatsappHref = formatWhatsAppUrl(
     config.whatsappContacto,
     `Hola! Me registré al ${config.titulo || 'Torneo del Pavo 2026'} y quiero enviar mi comprobante de pago de $${config.costo} MXN.`
@@ -189,7 +199,9 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                 {isCountLoading
                   ? 'Consultando...'
                   : placesLeft > 0
-                  ? `${placesLeft} lugares disp.`
+                  ? showCounter
+                    ? `${placesLeft} lugares disp.`
+                    : 'Disponible'
                   : 'Cupo lleno'}
               </span>
             </div>
@@ -217,9 +229,15 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                     Opción 1: En Efectivo (Presencial)
                   </span>
                   <span className="text-emerald-200">
-                    Directo en sede del torneo{' '}
-                    <strong className="text-white">frente a la Placita de Constitución</strong>{' '}
-                    (Corredor Constitución, entre Coronado y Aquiles Serdán).
+                    {config.permitirPagoEfectivo && cashInstructions ? (
+                      cashInstructions
+                    ) : (
+                      <>
+                        Directo en sede del torneo{' '}
+                        <strong className="text-white">frente a la Placita de Constitución</strong>{' '}
+                        (Corredor Constitución, entre Coronado y Aquiles Serdán).
+                      </>
+                    )}
                   </span>
                 </div>
                 <div className="bg-emerald-950/70 p-3 rounded-xl border border-emerald-800">
@@ -304,7 +322,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                     )}
                   </div>
 
-                  {leyendaConcepto.trim() && (
+                  {leyendaConcepto && (
                     <div
                       data-testid="info-transfer-concept"
                       className="bg-emerald-950/70 border border-emerald-800/80 rounded-xl p-2.5 space-y-1"
@@ -312,7 +330,7 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                       <span className="text-[11px] font-bold text-amber-300 block">
                         Concepto de transferencia
                       </span>
-                      <p className="text-[11px] text-emerald-200 whitespace-pre-line leading-relaxed">
+                      <p className="text-[11px] text-emerald-100/95 leading-relaxed whitespace-pre-line">
                         {leyendaConcepto}
                       </p>
                     </div>

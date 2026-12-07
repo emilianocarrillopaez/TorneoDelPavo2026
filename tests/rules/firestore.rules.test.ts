@@ -941,29 +941,433 @@ test('V34 (3.3): operaciones admin fragmentadas en lotes seguros (10, 25, 50 y 1
   }
 });
 
-test('V35: admin puede guardar conceptoTransferencia válido (<= 500 caracteres) y valor > 500 caracteres es rechazado', async () => {
+test('V35: configuración con campos nuevos (concepto <= 500, contador, efectivo, indicaciones): admin permitido, no-admin y tipos inválidos denegados', async () => {
   const adminDb = testEnv
     .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
     .firestore();
+  const nonAdminDb = testEnv
+    .authenticatedContext('user-uid-1', { email: 'jugador@example.com', email_verified: true })
+    .firestore();
   const anonDb = testEnv.unauthenticatedContext().firestore();
+
   const configRefAdmin = doc(adminDb, 'configuracion', 'general');
+  const configRefNonAdmin = doc(nonAdminDb, 'configuracion', 'general');
   const configRefAnon = doc(anonDb, 'configuracion', 'general');
 
-  // Admin guarda leyenda válida y cadena vacía (para ocultar)
+  // Admin guarda valores válidos de los campos nuevos
   await assertSucceeds(
     updateDoc(configRefAdmin, {
+      mostrarContadorPublico: false,
+      permitirPagoEfectivo: true,
+      indicacionesEfectivo: 'Paga en mesa con el comité de 17:00 a 20:00 hrs.',
       conceptoTransferencia:
-        'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
+        'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
+      indicacionesPago: 'Transfiere a la CLABE indicada y sube tu comprobante.',
     })
   );
   await assertSucceeds(updateDoc(configRefAdmin, { conceptoTransferencia: 'A'.repeat(500) }));
   await assertSucceeds(updateDoc(configRefAdmin, { conceptoTransferencia: '' }));
 
-  // Valor mayor a 500 caracteres o tipo no string debe fallar
+  // Límites o tipos inválidos son rechazados
   await assertFails(updateDoc(configRefAdmin, { conceptoTransferencia: 'A'.repeat(501) }));
   await assertFails(updateDoc(configRefAdmin, { conceptoTransferencia: 12345 }));
+  await assertFails(updateDoc(configRefAdmin, { mostrarContadorPublico: 'si' }));
+  await assertFails(updateDoc(configRefAdmin, { permitirPagoEfectivo: 'true' }));
+  await assertFails(updateDoc(configRefAdmin, { indicacionesEfectivo: 'E'.repeat(501) }));
+  await assertFails(updateDoc(configRefAdmin, { indicacionesEfectivo: 999 }));
+  await assertFails(updateDoc(configRefAdmin, { indicacionesPago: 'P'.repeat(1001) }));
 
-  // Usuario anónimo no puede modificar conceptoTransferencia
+  // No-admin y anónimo no pueden modificar configuración
+  await assertFails(updateDoc(configRefNonAdmin, { permitirPagoEfectivo: true }));
   await assertFails(updateDoc(configRefAnon, { conceptoTransferencia: 'Hack' }));
 });
+
+test('V36: pago en efectivo (interruptor activo/apagado, pagado denegado, sin recibo, transferencia con metodo efectivo denegada, efectivoRecibidoPor validado)', async () => {
+  const adminDb = testEnv
+    .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
+    .firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  const buildCashBatch = (
+    pId: string,
+    overrides: Record<string, unknown> = {},
+    pubOverrides: Record<string, unknown> = {}
+  ) => {
+    const email = String(overrides.correo || `${pId}@example.com`);
+    const wa = String(overrides.whatsapp || '6181234567');
+    const b = writeBatch(anonDb);
+    b.set(doc(anonDb, 'participantes', pId), {
+      nombre: 'Luis Ramírez Vega',
+      fechaNacimiento: '1997-04-12',
+      whatsapp: wa,
+      correo: email,
+      categoria: 'Libre',
+      estatusPago: 'pendiente',
+      fechaRegistro: '2026-11-20T12:00:00.000Z',
+      folio: 'PAVO-CSH234',
+      esFemenil: false,
+      esAficionado: true,
+      metodoPago: 'efectivo',
+      tieneRecibo: false,
+      aceptoAviso: true,
+      aceptoAvisoVersion: '2026-12-v2',
+      fechaConsentimiento: '2026-11-20T12:00:00.000Z',
+      ...overrides,
+    });
+    b.set(
+      doc(anonDb, 'participantes_publicos', pId),
+      validPublicParticipantPayload({
+        folio: String(overrides.folio || 'PAVO-CSH234'),
+        nombre: 'Luis R. V.',
+        esFemenil: false,
+        esAficionado: true,
+        edad: 29,
+        ...pubOverrides,
+      })
+    );
+    b.set(doc(anonDb, 'registro_llaves', sha256(`email:${email}`)), {
+      tipo: 'email',
+      participantId: pId,
+      createdAt: '2026-11-20T12:00:00.000Z',
+    });
+    b.set(doc(anonDb, 'registro_llaves', sha256(`whatsapp:${wa}`)), {
+      tipo: 'whatsapp',
+      participantId: pId,
+      createdAt: '2026-11-20T12:00:00.000Z',
+    });
+    return b;
+  };
+
+  // 1) Con interruptor apagado (default), efectivo -> DENEGADO
+  await assertFails(buildCashBatch('cash_off').commit());
+
+  // Activar pago en efectivo como admin
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), { permitirPagoEfectivo: true })
+  );
+
+  // 2) Con interruptor activo y datos válidos -> PERMITIDO
+  await assertSucceeds(
+    buildCashBatch('cash_ok', {
+      efectivoRecibidoPor: 'Emiliano Carrillo',
+    }).commit()
+  );
+
+  // 3) Efectivo con estatusPago: 'pagado' -> DENEGADO
+  await assertFails(
+    buildCashBatch(
+      'cash_paid',
+      { estatusPago: 'pagado', correo: 'paid@example.com', whatsapp: '6181234568' },
+      { estatusPago: 'pagado' }
+    ).commit()
+  );
+
+  // 4) Efectivo con tieneRecibo: true, reciboId o reciboNombreArchivo -> DENEGADO
+  await assertFails(
+    buildCashBatch('cash_rec1', {
+      tieneRecibo: true,
+      correo: 'rec1@example.com',
+      whatsapp: '6181234569',
+    }).commit()
+  );
+  await assertFails(
+    buildCashBatch('cash_rec2', {
+      reciboId: 'r_fake',
+      correo: 'rec2@example.com',
+      whatsapp: '6181234570',
+    }).commit()
+  );
+  await assertFails(
+    buildCashBatch('cash_rec3', {
+      reciboNombreArchivo: 'foto.jpg',
+      correo: 'rec3@example.com',
+      whatsapp: '6181234571',
+    }).commit()
+  );
+
+  // 5) Transferencia declarando metodoPago: 'efectivo' con comprobante -> DENEGADO
+  const mixBatch = writeBatch(anonDb);
+  mixBatch.set(doc(anonDb, 'comprobantes', 'rec_mix'), validReceiptPayload('part_mix'));
+  mixBatch.set(
+    doc(anonDb, 'participantes', 'part_mix'),
+    validParticipantPayload('rec_mix', {
+      metodoPago: 'efectivo',
+      tieneRecibo: true,
+      correo: 'mix@example.com',
+      whatsapp: '6181234572',
+    })
+  );
+  mixBatch.set(doc(anonDb, 'participantes_publicos', 'part_mix'), validPublicParticipantPayload());
+  await assertFails(mixBatch.commit());
+
+  // 6) efectivoRecibidoPor > 80 caracteres o con símbolos no permitidos -> DENEGADO
+  await assertFails(
+    buildCashBatch('cash_long_rec', {
+      efectivoRecibidoPor: 'A'.repeat(81),
+      correo: 'longrec@example.com',
+      whatsapp: '6181234573',
+    }).commit()
+  );
+  await assertFails(
+    buildCashBatch('cash_bad_rec', {
+      efectivoRecibidoPor: 'Tesorero <script>',
+      correo: 'badrec@example.com',
+      whatsapp: '6181234574',
+    }).commit()
+  );
+});
+
+test('V37: auditoría constancia protegida, comprobante para participante en efectivo denegado, menor en efectivo sin tutor denegado, admin confirma efectivo y actualiza registro viejo', async () => {
+  const adminDb = testEnv
+    .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
+    .firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), { permitirPagoEfectivo: true })
+  );
+
+  // 1) Público intentando escribir constanciaEnviadaEn o constanciaEnviadaPor -> DENEGADO
+  const auditBatch = writeBatch(anonDb);
+  auditBatch.set(doc(anonDb, 'comprobantes', 'rec_aud_c'), validReceiptPayload('part_aud_c'));
+  auditBatch.set(
+    doc(anonDb, 'participantes', 'part_aud_c'),
+    validParticipantPayload('rec_aud_c', { constanciaEnviadaEn: '2026-11-20T12:00:00.000Z' })
+  );
+  auditBatch.set(
+    doc(anonDb, 'participantes_publicos', 'part_aud_c'),
+    validPublicParticipantPayload()
+  );
+  await assertFails(auditBatch.commit());
+
+  const auditBatch2 = writeBatch(anonDb);
+  auditBatch2.set(doc(anonDb, 'comprobantes', 'rec_aud_p'), validReceiptPayload('part_aud_p'));
+  auditBatch2.set(
+    doc(anonDb, 'participantes', 'part_aud_p'),
+    validParticipantPayload('rec_aud_p', { constanciaEnviadaPor: 'Fake Admin' })
+  );
+  auditBatch2.set(
+    doc(anonDb, 'participantes_publicos', 'part_aud_p'),
+    validPublicParticipantPayload()
+  );
+  await assertFails(auditBatch2.commit());
+
+  // 2) Comprobante creado por el público apuntando a participante en efectivo -> DENEGADO
+  const compCashBatch = writeBatch(anonDb);
+  compCashBatch.set(
+    doc(anonDb, 'comprobantes', 'rec_for_cash'),
+    validReceiptPayload('cash_with_comp', { folio: 'PAVO-CSH999' })
+  );
+  compCashBatch.set(doc(anonDb, 'participantes', 'cash_with_comp'), {
+    nombre: 'Mario Díaz Ortiz',
+    fechaNacimiento: '1996-03-01',
+    whatsapp: '6182223344',
+    correo: 'mario@example.com',
+    categoria: 'Libre',
+    estatusPago: 'pendiente',
+    fechaRegistro: '2026-11-20T12:00:00.000Z',
+    folio: 'PAVO-CSH999',
+    esFemenil: false,
+    esAficionado: false,
+    metodoPago: 'efectivo',
+    tieneRecibo: false,
+    aceptoAviso: true,
+    aceptoAvisoVersion: '2026-12-v2',
+    fechaConsentimiento: '2026-11-20T12:00:00.000Z',
+  });
+  compCashBatch.set(
+    doc(anonDb, 'participantes_publicos', 'cash_with_comp'),
+    validPublicParticipantPayload({ folio: 'PAVO-CSH999', nombre: 'Mario D. O.', esFemenil: false })
+  );
+  await assertFails(compCashBatch.commit());
+
+  // 3) Menor en efectivo sin consentimiento de tutor -> DENEGADO; con tutor -> PERMITIDO
+  const minorNoTutor = writeBatch(anonDb);
+  minorNoTutor.set(doc(anonDb, 'participantes', 'minor_cash_no'), {
+    nombre: 'Sofía Castro Solís',
+    fechaNacimiento: '2012-08-15',
+    whatsapp: '6183334455',
+    correo: 'sofia.menor@example.com',
+    categoria: 'Juvenil',
+    estatusPago: 'pendiente',
+    fechaRegistro: '2026-11-20T12:00:00.000Z',
+    folio: 'PAVO-MNRC56',
+    esFemenil: true,
+    esAficionado: false,
+    metodoPago: 'efectivo',
+    tieneRecibo: false,
+    aceptoAviso: true,
+    aceptoAvisoVersion: '2026-12-v2',
+    fechaConsentimiento: '2026-11-20T12:00:00.000Z',
+  });
+  minorNoTutor.set(doc(anonDb, 'participantes_publicos', 'minor_cash_no'), {
+    folio: 'PAVO-MNRC56',
+    nombre: 'Sofía C. S.',
+    categoria: 'Juvenil',
+    esAficionado: false,
+    esFemenil: true,
+    estatusPago: 'pendiente',
+    rangoEdad: 'Juvenil (13–18)',
+    fechaRegistro: '2026-11-20T12:00:00.000Z',
+  });
+  await assertFails(minorNoTutor.commit());
+
+  const minorWithTutor = writeBatch(anonDb);
+  minorWithTutor.set(doc(anonDb, 'participantes', 'minor_cash_ok'), {
+    nombre: 'Sofía Castro Solís',
+    fechaNacimiento: '2012-08-15',
+    whatsapp: '6183334455',
+    correo: 'sofia.menor@example.com',
+    categoria: 'Juvenil',
+    estatusPago: 'pendiente',
+    fechaRegistro: '2026-11-20T12:00:00.000Z',
+    folio: 'PAVO-MNRC56',
+    esFemenil: true,
+    esAficionado: false,
+    metodoPago: 'efectivo',
+    tieneRecibo: false,
+    aceptoAviso: true,
+    aceptoAvisoVersion: '2026-12-v2',
+    fechaConsentimiento: '2026-11-20T12:00:00.000Z',
+    consentimientoTutor: true,
+    nombreTutor: 'Laura Solís',
+  });
+  minorWithTutor.set(doc(anonDb, 'participantes_publicos', 'minor_cash_ok'), {
+    folio: 'PAVO-MNRC56',
+    nombre: 'Sofía C. S.',
+    categoria: 'Juvenil',
+    esAficionado: false,
+    esFemenil: true,
+    estatusPago: 'pendiente',
+    rangoEdad: 'Juvenil (13–18)',
+    fechaRegistro: '2026-11-20T12:00:00.000Z',
+  });
+  await assertSucceeds(minorWithTutor.commit());
+
+  // 4) Administrador confirmando pago en efectivo y marcando constancia enviada -> PERMITIDO
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'participantes', 'minor_cash_ok'), {
+      estatusPago: 'pagado',
+      pagadoPor: 'Organizador Principal',
+      pagadoEn: '2026-11-21T10:00:00.000Z',
+      constanciaEnviadaEn: '2026-11-21T10:05:00.000Z',
+      constanciaEnviadaPor: 'Organizador Principal',
+    })
+  );
+
+  // 5) Actualización de un participante viejo (sin metodoPago ni academia) por administrador -> PERMITIDA
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'participantes', 'legacy_no_method'), {
+      nombre: 'Jugador Histórico',
+      fechaNacimiento: '1988-02-02',
+      whatsapp: '6184445566',
+      correo: 'legacy@example.com',
+      categoria: 'Libre',
+      estatusPago: 'pendiente',
+      fechaRegistro: '2026-11-01T12:00:00.000Z',
+      folio: 'PAVO-LEG01',
+    });
+  });
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'participantes', 'legacy_no_method'), {
+      estatusPago: 'pagado',
+      pagadoPor: 'Organizador Principal',
+    })
+  );
+});
+
+test('V38: campo opcional academia (ausente/válido permitido; 81 chars, 1 char, XSS/URL/@ denegados; prohibido en participantes_publicos; admin actualiza viejo sin academia)', async () => {
+  const adminDb = testEnv
+    .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
+    .firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  const submitTransferWithAcademia = (pId: string, academiaVal: unknown, pubExtras: Record<string, unknown> = {}) => {
+    const rId = `rec_${pId}`;
+    const email = `${pId}@example.com`;
+    const b = writeBatch(anonDb);
+    b.set(doc(anonDb, 'comprobantes', rId), validReceiptPayload(pId));
+    b.set(
+      doc(anonDb, 'participantes', pId),
+      validParticipantPayload(rId, {
+        correo: email,
+        ...(academiaVal !== undefined ? { academia: academiaVal } : {}),
+      })
+    );
+    b.set(
+      doc(anonDb, 'participantes_publicos', pId),
+      validPublicParticipantPayload(pubExtras)
+    );
+    return b.commit();
+  };
+
+  // 1) Sin academia -> PERMITIDO
+  await assertSucceeds(submitTransferWithAcademia('acad_none', undefined));
+
+  // 2) Academia válida (con acentos y puntuación permitida) -> PERMITIDA
+  await assertSucceeds(
+    submitTransferWithAcademia('acad_ok', "Academia Álfil & Rey (Durango, S.C.) - 'Norte'")
+  );
+
+  // Lista de espera con academia válida e inválida
+  const wlHashOk = sha256('waitlist:wl_acad_ok@example.com');
+  await assertSucceeds(
+    setDoc(
+      doc(anonDb, 'lista_espera', wlHashOk),
+      validWaitlistPayload({
+        correo: 'wl_acad_ok@example.com',
+        academia: 'Club Caballo Negro',
+      })
+    )
+  );
+  const wlHashBad = sha256('waitlist:wl_acad_bad@example.com');
+  await assertFails(
+    setDoc(
+      doc(anonDb, 'lista_espera', wlHashBad),
+      validWaitlistPayload({
+        correo: 'wl_acad_bad@example.com',
+        academia: 'https://spam.example',
+      })
+    )
+  );
+
+  // 3) Academia de 81 caracteres -> DENEGADA
+  await assertFails(submitTransferWithAcademia('acad_81', 'A'.repeat(81)));
+
+  // 4) Academia de 1 carácter -> DENEGADA
+  await assertFails(submitTransferWithAcademia('acad_1', 'A'));
+
+  // 5) Academia con <script>, URL o @ -> DENEGADA
+  await assertFails(submitTransferWithAcademia('acad_xss', '<script>alert(1)</script>'));
+  await assertFails(submitTransferWithAcademia('acad_url', 'https://club-malo.com'));
+  await assertFails(submitTransferWithAcademia('acad_at', 'contacto@academia.com'));
+
+  // 6) Público intentando escribir academia (o metodoPago) en participantes_publicos -> DENEGADO
+  await assertFails(
+    submitTransferWithAcademia('acad_pub_leak', 'Academia Legal', {
+      academia: 'Academia Legal',
+    })
+  );
+
+  // 7) Administrador actualizando un participante viejo sin academia -> PERMITIDO
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'participantes', 'legacy_no_acad'), {
+      nombre: 'Jugador Sin Academia',
+      fechaNacimiento: '1991-01-01',
+      whatsapp: '6187778899',
+      correo: 'noacad@example.com',
+      categoria: 'Libre',
+      estatusPago: 'pagado',
+      fechaRegistro: '2026-10-15T12:00:00.000Z',
+      folio: 'PAVO-LEG02',
+    });
+  });
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'participantes', 'legacy_no_acad'), {
+      asistencia: true,
+      notas: 'Check-in ok',
+    })
+  );
+});
+
 

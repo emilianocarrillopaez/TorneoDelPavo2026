@@ -168,7 +168,7 @@ jobs:
       - name: Reiniciar carpeta limpia de reportes
         run: bun run reports:clean
 
-      - name: Ejecutar suite de reglas contra emulador (V1–V34)
+      - name: Ejecutar suite de reglas contra emulador (V1–V38)
         shell: bash
         run: |
           set -o pipefail

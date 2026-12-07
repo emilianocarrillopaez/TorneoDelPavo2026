@@ -85,6 +85,8 @@ service cloud.firestore {
     function hasNoAdminAuditFields(data) {
       return !('pagadoPor' in data)
         && !('pagadoEn' in data)
+        && !('constanciaEnviadaEn' in data)
+        && !('constanciaEnviadaPor' in data)
         && !('historial' in data)
         && !('asistencia' in data)
         && !('asistenciaEn' in data)
@@ -93,14 +95,35 @@ service cloud.firestore {
         && !('eliminadoPor' in data);
     }
 
+    function isValidEfectivoRecibidoPor(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 80
+        && val.trim() == val
+        && val.matches("^[\\p{L} .'-]{1,80}$")
+        && val.matches(".*[\\p{L}].*");
+    }
+
+    function isValidAcademia(val) {
+      return val is string
+        && val.size() >= 2
+        && val.size() <= 80
+        && val.trim() == val
+        && val.matches("^[\\p{L}0-9 .,'&()/-]{2,80}$")
+        && val.matches(".*[\\p{L}0-9].*");
+    }
+
     function isValidParticipant(data, isCreate) {
       return data.keys().hasOnly([
           'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
           'estatusPago', 'fechaRegistro', 'folio', 'esFemenil', 'esAficionado',
+          'metodoPago', 'efectivoRecibidoPor', 'academia',
           'tieneRecibo', 'reciboId', 'reciboNombreArchivo', 'notas', 'website',
           'aceptoAviso', 'aceptoAvisoVersion', 'consentimientoTutor', 'nombreTutor',
-          'fechaConsentimiento', 'pagadoPor', 'pagadoEn', 'historial',
-          'asistencia', 'asistenciaEn', 'eliminado', 'eliminadoEn', 'eliminadoPor'
+          'fechaConsentimiento', 'pagadoPor', 'pagadoEn',
+          'constanciaEnviadaEn', 'constanciaEnviadaPor',
+          'historial', 'asistencia', 'asistenciaEn',
+          'eliminado', 'eliminadoEn', 'eliminadoPor'
         ])
         && data.keys().hasAll(
           isCreate
@@ -141,6 +164,9 @@ service cloud.firestore {
         )
         && (!('esFemenil' in data) || data.esFemenil is bool)
         && (!('esAficionado' in data) || data.esAficionado is bool)
+        && (!('metodoPago' in data) || data.metodoPago in ['transferencia', 'efectivo'])
+        && (!('efectivoRecibidoPor' in data) || isValidEfectivoRecibidoPor(data.efectivoRecibidoPor))
+        && (!('academia' in data) || isValidAcademia(data.academia))
         && (!isCreate || (
           'aceptoAviso' in data && data.aceptoAviso == true &&
           'fechaConsentimiento' in data && data.fechaConsentimiento is string &&
@@ -159,6 +185,8 @@ service cloud.firestore {
         && (!('website' in data) || data.website == '')
         && (!('pagadoPor' in data) || (data.pagadoPor is string && data.pagadoPor.size() <= 120))
         && (!('pagadoEn' in data) || (data.pagadoEn is string && data.pagadoEn.size() <= 60))
+        && (!('constanciaEnviadaEn' in data) || (data.constanciaEnviadaEn is string && data.constanciaEnviadaEn.size() <= 60))
+        && (!('constanciaEnviadaPor' in data) || (data.constanciaEnviadaPor is string && data.constanciaEnviadaPor.size() <= 120))
         && (!('historial' in data) || (data.historial is list && data.historial.size() <= 50))
         && (!('asistencia' in data) || data.asistencia is bool)
         && (!('asistenciaEn' in data) || (data.asistenciaEn is string && data.asistenciaEn.size() <= 60))
@@ -167,14 +195,32 @@ service cloud.firestore {
         && (!('eliminadoPor' in data) || (data.eliminadoPor is string && data.eliminadoPor.size() <= 120));
     }
 
-    function validatePublicParticipantCreateWithConfig(data, participanteId, cfg) {
-      return isRegistrationOpenForConfig(cfg)
-        && data.estatusPago == 'pendiente'
+    function isTransferPublicCreate(data, participanteId) {
+      return (!('metodoPago' in data) || data.metodoPago == 'transferencia')
+        && !('efectivoRecibidoPor' in data)
         && data.tieneRecibo == true
         && 'reciboId' in data
         && !exists(/databases/$(database)/documents/comprobantes/$(data.reciboId))
         && existsAfter(/databases/$(database)/documents/comprobantes/$(data.reciboId))
-        && getAfter(/databases/$(database)/documents/comprobantes/$(data.reciboId)).data.participantId == participanteId
+        && getAfter(/databases/$(database)/documents/comprobantes/$(data.reciboId)).data.participantId == participanteId;
+    }
+
+    function isCashPublicCreate(data, cfg) {
+      return ('metodoPago' in data && data.metodoPago == 'efectivo')
+        && cfg != null
+        && ('permitirPagoEfectivo' in cfg.data && cfg.data.permitirPagoEfectivo == true)
+        && ('tieneRecibo' in data && data.tieneRecibo == false)
+        && !('reciboId' in data)
+        && !('reciboNombreArchivo' in data);
+    }
+
+    function validatePublicParticipantCreateWithConfig(data, participanteId, cfg) {
+      return isRegistrationOpenForConfig(cfg)
+        && data.estatusPago == 'pendiente'
+        && (
+          isTransferPublicCreate(data, participanteId)
+          || isCashPublicCreate(data, cfg)
+        )
         && existsAfter(/databases/$(database)/documents/participantes_publicos/$(participanteId))
         && (!('notas' in data) || data.notas == '')
         && hasNoAdminAuditFields(data)
@@ -230,7 +276,7 @@ service cloud.firestore {
     function isValidWaitlistEntry(data, isCreate) {
       return data.keys().hasOnly([
           'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
-          'esFemenil', 'esAficionado', 'estatus', 'fechaRegistro', 'folio',
+          'esFemenil', 'esAficionado', 'academia', 'estatus', 'fechaRegistro', 'folio',
           'aceptoAviso', 'aceptoAvisoVersion', 'consentimientoTutor', 'nombreTutor',
           'fechaConsentimiento', 'notas', 'website'
         ])
@@ -249,6 +295,7 @@ service cloud.firestore {
         && data.folio is string && data.folio.matches('^ESPERA-[A-Z0-9]{4,10}$')
         && (!('esFemenil' in data) || data.esFemenil is bool)
         && (!('esAficionado' in data) || data.esAficionado is bool)
+        && (!('academia' in data) || isValidAcademia(data.academia))
         && (!isCreate || (
           'aceptoAviso' in data && data.aceptoAviso == true &&
           'fechaConsentimiento' in data && data.fechaConsentimiento is string &&
@@ -306,7 +353,8 @@ service cloud.firestore {
           'inscripcionesAbiertas', 'clabe', 'banco', 'titular', 'whatsappContacto',
           'bolsaPremios', 'primerLugarEfectivo', 'presidente', 'vicepresidente',
           'premiacionTexto', 'sistemaCompetenciaTexto', 'transitoriosTexto', 'indicacionesPago',
-          'conceptoTransferencia'
+          'conceptoTransferencia', 'mostrarContadorPublico', 'permitirPagoEfectivo',
+          'indicacionesEfectivo'
         ])
         && data.keys().hasAll(['titulo', 'fecha', 'costo', 'cupoMaximo', 'inscripcionesAbiertas'])
         && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 150
@@ -324,7 +372,11 @@ service cloud.firestore {
         && (!('politicaDevolucionTexto' in data) || (data.politicaDevolucionTexto is string && data.politicaDevolucionTexto.size() <= 2000))
         && (!('whatsappContacto' in data) || (data.whatsappContacto is string && data.whatsappContacto.size() <= 20))
         && (!('clabe' in data) || (data.clabe is string && data.clabe.size() <= 30))
-        && (!('conceptoTransferencia' in data) || (data.conceptoTransferencia is string && data.conceptoTransferencia.size() <= 500));
+        && (!('indicacionesPago' in data) || (data.indicacionesPago is string && data.indicacionesPago.size() <= 1000))
+        && (!('conceptoTransferencia' in data) || (data.conceptoTransferencia is string && data.conceptoTransferencia.size() <= 500))
+        && (!('mostrarContadorPublico' in data) || data.mostrarContadorPublico is bool)
+        && (!('permitirPagoEfectivo' in data) || data.permitirPagoEfectivo is bool)
+        && (!('indicacionesEfectivo' in data) || (data.indicacionesEfectivo is string && data.indicacionesEfectivo.size() <= 500));
     }
 
     function isValidSponsor(data) {
@@ -453,6 +505,9 @@ service cloud.firestore {
             && existsAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId))
             && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.reciboId == comprobanteId
             && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.folio == request.resource.data.folio
+            && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.tieneRecibo == true
+            && (!('metodoPago' in getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data)
+              || getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.metodoPago == 'transferencia')
           )
         );
 

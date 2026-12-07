@@ -70,7 +70,13 @@ Casillas de verificación técnica:
    - [ ] Prueba iniciar sesión en `/admin` desde **Chrome móvil (Android)** y desde **Safari (iPhone)** para confirmar que la ventana emergente de Google funciona correctamente en el dominio final.
 9. **Tarjeta al compartir en WhatsApp / Facebook:**
    - [ ] Pega la URL final en un chat privado de WhatsApp contigo mismo y confirma que aparece la imagen del torneo, el título correcto y el enlace final (si WhatsApp guardó caché vieja, agrega `?v=2` solo para validar o usa *Sharing Debugger* de Meta).
-10. **Consola limpia y PageSpeed Insights:**
+10. **Nuevas funciones (Concepto, Efectivo, Contador, Constancia PDF y Academia):**
+    - [ ] **Concepto de transferencia:** en la sección de información/pago y en el formulario (modo transferencia), confirma que se muestra la leyenda `Concepto de transferencia` junto a la CLABE (o se oculta si se deja vacía en `/admin`).
+    - [ ] **Contador público oculto/visible:** en `/admin → Convocatoria`, apaga **Contador público** y guarda; verifica en `/`, `/participantes` y en el formulario que no aparecen cifras de lugares ni porcentajes (vuelve a encenderlo si deseas mostrarlo).
+    - [ ] **Pago en efectivo + Academia opcional:** activa temporalmente **Pago en efectivo**, envía un registro en efectivo capturando **Academia o club** y verificando que **desaparece** el campo de comprobante y el recuadro de concepto de transferencia; verifica en `/admin` el filtro **«Efectivo pendiente»** y presiona **«Confirmar pago en efectivo»**.
+    - [ ] **Constancia PDF desde celular:** al terminar el registro de prueba en un teléfono, presiona **«Descargar mi constancia (PDF)»** (valida que abre `constancia-<FOLIO>.pdf` con estado correcto) y **«Compartir por WhatsApp»**; luego desde `/admin`, abre **«Constancia»** de ese jugador y prueba **Enviar por WhatsApp** + **Marcar constancia como enviada** y la descarga de **Constancias (PDF múltiple)**.
+    - [ ] Limpia los registros ficticios en `/admin` (**Papelera → Eliminar definitivo**) al finalizar.
+11. **Consola limpia y PageSpeed Insights:**
     - [ ] Revisa DevTools → **Console** en `/`, `/participantes` y `/admin`: confirma 0 errores de JavaScript, CSP o App Check.
     - [ ] Corre [PageSpeed Insights](https://pagespeed.web.dev/) sobre la URL pública en **Móvil** y **Computadora** y anota los puntajes reales:
       - Móvil — Rendimiento: `___` · Accesibilidad: `___` · Prácticas recomendadas: `___` · SEO: `___`

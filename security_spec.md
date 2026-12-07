@@ -12,20 +12,23 @@
 
 ### `/participantes/{participanteId}` (Colección privada de inscritos)
 - **Lectura (`get`, `list`):** Exclusivamente administradores (`isAdmin()`). Bloqueada por completo a usuarios anónimos y a usuarios Google no autorizados o sin correo verificado.
-- **Campos exactos permitidos (`hasOnly`):** `nombre`, `fechaNacimiento`, `whatsapp`, `correo`, `categoria`, `estatusPago`, `fechaRegistro`, `folio`, `esFemenil`, `esAficionado`, `tieneRecibo`, `reciboId`, `reciboNombreArchivo`, `notas`, `website`, `aceptoAviso`, `aceptoAvisoVersion`, `consentimientoTutor`, `nombreTutor`, `fechaConsentimiento`, `pagadoPor`, `pagadoEn`, `historial`, `asistencia`, `asistenciaEn`, `eliminado`, `eliminadoEn`, `eliminadoPor`.
+- **Campos exactos permitidos (`hasOnly`):** `nombre`, `fechaNacimiento`, `whatsapp`, `correo`, `categoria`, `estatusPago`, `fechaRegistro`, `folio`, `esFemenil`, `esAficionado`, `metodoPago`, `efectivoRecibidoPor`, `academia`, `tieneRecibo`, `reciboId`, `reciboNombreArchivo`, `notas`, `website`, `aceptoAviso`, `aceptoAvisoVersion`, `consentimientoTutor`, `nombreTutor`, `fechaConsentimiento`, `pagadoPor`, `pagadoEn`, `constanciaEnviadaEn`, `constanciaEnviadaPor`, `historial`, `asistencia`, `asistenciaEn`, `eliminado`, `eliminadoEn`, `eliminadoPor`.
 - **Creación pública (`create`):**
   - Solo permitida cuando `/configuracion/general.inscripcionesAbiertas == true` y `request.time <= fechaLimiteTimestamp` (si existe).
-  - `estatusPago == 'pendiente'`, `tieneRecibo == true`, `notas` ausente o `''`, `website` (honeypot) ausente o `''`, y **sin** campos administrativos (`pagadoPor`, `pagadoEn`, `historial`, `asistencia`, `eliminado`, etc.).
-  - **Liga 1:1 (R2):** `!exists(/comprobantes/$(reciboId))` y `existsAfter(/comprobantes/$(reciboId))` con `getAfter(...).data.participantId == participanteId` (impide colgar comprobantes ajenos existentes).
+  - Dos ramas excluyentes:
+    1. **Transferencia (`metodoPago` ausente o `'transferencia'`):** `!('efectivoRecibidoPor' in data)`, `tieneRecibo == true`, y liga 1:1 con comprobante nuevo (`!exists(/comprobantes/$(reciboId))` y `existsAfter(/comprobantes/$(reciboId))` con `participantId == participanteId`).
+    2. **Efectivo (`metodoPago == 'efectivo'`):** requiere `cfg.data.permitirPagoEfectivo == true`, `tieneRecibo == false`, ausencia total de `reciboId` y `reciboNombreArchivo`, y `efectivoRecibidoPor` opcional validado (`^[\p{L} .'-]{1,80}$`).
+  - `estatusPago == 'pendiente'`, `notas` ausente o `''`, `website` (honeypot) ausente o `''`, y **sin** campos administrativos (`hasNoAdminAuditFields`: `pagadoPor`, `pagadoEn`, `constanciaEnviadaEn`, `constanciaEnviadaPor`, `historial`, `asistencia`, `eliminado`, etc.).
+  - `academia` opcional validada (`isValidAcademia`: 2–80 caracteres, trim, `^[\p{L}0-9 .,'&()/-]{2,80}$`, al menos un carácter alfanumérico).
   - Debe existir en el mismo `writeBatch` `/participantes_publicos/$(participanteId)` (`existsAfter`).
   - `whatsapp` exactamente 10 dígitos (`^[0-9]{10}$`), `correo` en minúsculas y formato válido (≤ 100 caracteres), `nombre` sin espacios al inicio/fin (3–150 caracteres), `fechaNacimiento` formato `YYYY-MM-DD`, `categoria in ['Juvenil', 'Libre']`, `folio` formato `^PAVO-[A-HJ-NP-Z2-9]{6}$`.
   - **Coherencia edad / categoría (R5):** `Juvenil` solo permitido si `fechaNacimiento > getJuvenilCutoff(cfg)` (por defecto `'2007-12-19'`, derivable desde `configuracion/general.fechaCorteJuvenil`).
   - **Consentimiento de menores dinámico (3.1):** `aceptoAviso == true` y `fechaConsentimiento` obligatorios. Si `fechaNacimiento > getMajorityCutoff(cfg)` (derivado desde `configuracion/general.fechaCorteMayoriaEdad`, respaldo `'2008-12-19'`), exige `consentimientoTutor == true` y `nombreTutor` válido (≥ 3 caracteres).
-- **Actualización / Eliminación (`update`, `delete`):** Exclusivamente administradores (`isAdmin()`). En `update` se mantienen las categorías heredadas y formatos de registros previos para no romper ediciones o migraciones.
+- **Actualización / Eliminación (`update`, `delete`):** Exclusivamente administradores (`isAdmin()`). En `update` se mantienen las categorías heredadas y registros anteriores sin `metodoPago` o `academia`.
 
 ### `/participantes_publicos/{participanteId}` (Padrón público sanitizado)
 - **Lectura (`get`, `list`):** Pública (`if true`).
-- **Campos exactos permitidos (`hasOnly`):** `folio`, `nombre`, `categoria`, `esAficionado`, `esFemenil`, `estatusPago`, `rangoEdad`, `edad`, `fechaRegistro`. **Nunca** almacena `correo`, `whatsapp`, `fechaNacimiento`, `notas`, `reciboId` ni `nombreTutor`.
+- **Campos exactos permitidos (`hasOnly`):** `folio`, `nombre`, `categoria`, `esAficionado`, `esFemenil`, `estatusPago`, `rangoEdad`, `edad`, `fechaRegistro`. **Nunca** almacena `correo`, `whatsapp`, `fechaNacimiento`, `notas`, `reciboId`, `nombreTutor`, `metodoPago` ni `academia`.
 - **Privacidad y filtro de nombres (R4):**
   - `nombre` validado por lista estricta de letras Unicode (`^[\p{L}][\p{L} .'-]{1,148}[\p{L}.]$`) que acepta acentos, `ñ`, diéresis (`ë`, `ï`), cedillas (`ç`), apóstrofos (`O'Connor`), partículas (`De la Cruz`, `Del Río`) y guiones (`Pérez-Soto`), bloqueando URLs, números y etiquetas HTML en creación pública.
   - Cuando `MASK_PUBLIC_LAST_NAMES` está activo, el documento almacenado en Firestore ya guarda el nombre abreviado (ej. `Emiliano C.`) generado desde la misma función compartida (`buildParticipantNames`) para garantizar coincidencia con `validatePublicRosterMatch`.
@@ -35,8 +38,8 @@
 
 ### `/lista_espera/{esperaId}` (Lista de espera cuando el cupo esté agotado)
 - **Lectura (`get`, `list`):** Solo `isAdmin()`.
-- **Creación pública (`create`):** Exige ID determinista SHA-256 de 64 hex (`^[a-f0-9]{64}$`, generado desde `waitlist:${correo}`), registro abierto, `habilitarListaEspera != false`, `estatus == 'en_espera'`, `notas` vacío y cumpliendo validaciones de formato Unicode, categoría/edad y consentimiento de menor.
-- **Actualización / Eliminación:** Solo `isAdmin()` (incluye limpieza por lotes de entradas convertidas o con > 30 días).
+- **Creación pública (`create`):** Exige ID determinista SHA-256 de 64 hex (`^[a-f0-9]{64}$`, generado desde `waitlist:${correo}`), registro abierto, `habilitarListaEspera != false`, `estatus == 'en_espera'`, `notas` vacío, `academia` opcional validada (`isValidAcademia`) y cumpliendo validaciones de formato Unicode, categoría/edad y consentimiento de menor.
+- **Actualización / Eliminación:** Solo `isAdmin()` (incluye limpieza por lotes de entradas convertidas o con > 30 días y conversión atómica a participante).
 
 ### `/registro_llaves/{hashId}` (Prevención de duplicados sin enumeración)
 - **Lectura y actualización (`get`, `list`, `update`):** Completamente bloqueadas (`if false`).
@@ -46,13 +49,13 @@
 
 ### `/comprobantes/{comprobanteId}` (Bóveda privada de recibos)
 - **Lectura (`get`, `list`):** Solo `isAdmin()`.
-- **Creación pública (`create`, R1):** Exige `isRegistrationOpen()`, `!exists(/participantes/$(participantId))` (participante nuevo), `existsAfter(/participantes/$(participantId))`, y liga 1:1 `getAfter(...).data.reciboId == comprobanteId` y `folio` coincidente.
+- **Creación pública (`create`, R1):** Exige `isRegistrationOpen()`, `!exists(/participantes/$(participantId))` (participante nuevo), `existsAfter(/participantes/$(participantId))`, `tieneRecibo == true`, `metodoPago` ausente o `'transferencia'`, y liga 1:1 `getAfter(...).data.reciboId == comprobanteId` y `folio` coincidente.
 - **Validación (`isValidComprobante`):** `hasOnly` de los 8 campos esperados, `fileName` sin `/` ni `\`, `mimeType` permitido, `fileSize` ≤ 950,000, y `imageDataUrl` estrictamente ligado al `mimeType`.
 - **Actualización / Eliminación (`update`, `delete`):** Solo `isAdmin()`.
 
 ### `/configuracion/{configId}` (Opción A — Conteo seguro)
 - **Lectura (`get`, `list`):** Pública (`if true`).
-- **Escritura (`create`, `update`, `delete`):** Exclusivamente `isAdmin()` con `hasOnly`, validación de `fechaCorteMayoriaEdad`, `fechaCorteJuvenil`, `habilitarListaEspera`, `politicaDevolucionTexto`, `conceptoTransferencia` (campo permitido, cadena de máximo 500 caracteres), `mapaUrl` (`https://...` o `#`), etc. Sin escritura pública a `totalInscritos`.
+- **Escritura (`create`, `update`, `delete`):** Exclusivamente `isAdmin()` con `hasOnly`, validación de `fechaCorteMayoriaEdad`, `fechaCorteJuvenil`, `habilitarListaEspera`, `politicaDevolucionTexto`, `indicacionesPago` (máx. 1000), `conceptoTransferencia` (máx. 500), `mostrarContadorPublico` (bool), `permitirPagoEfectivo` (bool), `indicacionesEfectivo` (máx. 500), `mapaUrl` (`https://...` o `#`), etc. Sin escritura pública a `totalInscritos`.
 
 ### `/patrocinadores/{patrocinadorId}`, `/admins/{adminId}`, `/admins_by_email/{emailId}`, `/test/{docId}`
 - Patrocinadores: lectura pública, escritura solo `isAdmin()`, enlaces y logos validados.

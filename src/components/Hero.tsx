@@ -16,7 +16,11 @@ import { TournamentConfig } from '../types/tournament';
 import { EventCountdown } from './EventCountdown';
 import { ShareButton } from './ShareButton';
 import { useFocusTrap } from '../hooks/useFocusTrap';
-import { buildEventIcsDataUri, buildGoogleCalendarUrl } from '../utils/tournamentUtils';
+import {
+  buildEventIcsDataUri,
+  buildGoogleCalendarUrl,
+  shouldShowPublicCounter,
+} from '../utils/tournamentUtils';
 
 interface HeroProps {
   config: TournamentConfig;
@@ -53,6 +57,7 @@ export const Hero: React.FC<HeroProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
+  const showCounter = shouldShowPublicCounter(config);
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
   const percentFilled = Math.min(
     100,
@@ -97,7 +102,9 @@ export const Hero: React.FC<HeroProps> = ({
       };
     }
     return {
-      label: `Inscripciones abiertas · ${placesLeft} lugares disponibles`,
+      label: showCounter
+        ? `Inscripciones abiertas · ${placesLeft} lugares disponibles`
+        : 'Inscripciones abiertas',
       tone: 'bg-amber-400/20 text-amber-200 border-amber-400/40',
     };
   };
@@ -307,29 +314,43 @@ export const Hero: React.FC<HeroProps> = ({
                 </span>
               </div>
 
-              {/* Progress bar */}
-              <div
-                role="progressbar"
-                aria-label="Ocupación del torneo"
-                aria-valuemin={0}
-                aria-valuemax={config.cupoMaximo}
-                aria-valuenow={isCountLoading ? 0 : totalRegistered}
-                className="w-full bg-emerald-950 rounded-full h-4 p-0.5 border border-emerald-700/60 overflow-hidden mb-2"
-              >
-                <div
-                  className="bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500 h-full rounded-full transition-all duration-700 shadow-inner"
-                  style={{ width: `${isCountLoading ? 8 : percentFilled}%` }}
-                />
-              </div>
+              {showCounter ? (
+                <>
+                  {/* Progress bar */}
+                  <div
+                    role="progressbar"
+                    aria-label="Ocupación del torneo"
+                    aria-valuemin={0}
+                    aria-valuemax={config.cupoMaximo}
+                    aria-valuenow={isCountLoading ? 0 : totalRegistered}
+                    className="w-full bg-emerald-950 rounded-full h-4 p-0.5 border border-emerald-700/60 overflow-hidden mb-2"
+                  >
+                    <div
+                      className="bg-gradient-to-r from-emerald-500 via-amber-400 to-red-500 h-full rounded-full transition-all duration-700 shadow-inner"
+                      style={{ width: `${isCountLoading ? 8 : percentFilled}%` }}
+                    />
+                  </div>
 
-              <div className="flex justify-between text-xs text-emerald-200 font-medium">
-                <span>
+                  <div className="flex justify-between text-xs text-emerald-200 font-medium">
+                    <span>
+                      {isCountLoading
+                        ? 'Sincronizando registros...'
+                        : `${totalRegistered} participantes registrados`}
+                    </span>
+                    <span>Cupo máximo: {config.cupoMaximo}</span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-emerald-200 font-medium">
                   {isCountLoading
-                    ? 'Sincronizando registros...'
-                    : `${totalRegistered} participantes registrados`}
-                </span>
-                <span>Cupo máximo: {config.cupoMaximo}</span>
-              </div>
+                    ? 'Verificando disponibilidad del torneo...'
+                    : isWaitlist
+                      ? 'El cupo titular se completó. Puedes anotarte en la lista de espera.'
+                      : isClosed
+                        ? 'El periodo de inscripción o cupo del torneo ha cerrado.'
+                        : 'Registro en línea abierto. Completa el formulario para apartar tu lugar.'}
+                </p>
+              )}
             </div>
 
             {/* Recovery Fee & Value Props */}

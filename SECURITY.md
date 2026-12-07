@@ -25,15 +25,27 @@ El sistema procesa información sensible de participantes (incluidos **menores d
 - **Denegación por defecto (`/{document=**}`):** cualquier ruta no declarada queda cerrada.
 - **`/participantes/{id}`:**
   - Lectura (`get`, `list`), actualización y borrado exclusivos para `isAdmin()` (exige `email_verified == true` y documento activo en `/admins` o `/admins_by_email`).
-  - Creación pública condicionada a: registro abierto + `request.time <= fechaLimiteTimestamp`, `estatusPago == 'pendiente'`, `tieneRecibo == true`, liga 1:1 con comprobante nuevo (`!exists` / `existsAfter` + `reciboId`), creación simultánea de su ficha pública (`participantes_publicos`), `website == ''` (honeypot), consentimiento de aviso de privacidad, autorización de tutor obligatoria para menores de 18 años al día del evento (`fechaCorteMayoriaEdad`), coherencia de categoría `Juvenil` (`fechaCorteJuvenil`) y validación Unicode de nombres (`\p{L}`).
+  - Creación pública con **dos ramas excluyentes**:
+    - *Transferencia (`metodoPago` ausente o `'transferencia'`):* registro abierto + `request.time <= fechaLimiteTimestamp`, `estatusPago == 'pendiente'`, `tieneRecibo == true`, liga 1:1 con comprobante nuevo (`!exists` / `existsAfter` + `reciboId`).
+    - *Efectivo (`metodoPago == 'efectivo'`):* solo si `configuracion/general.permitirPagoEfectivo == true`; `estatusPago == 'pendiente'`, `tieneRecibo == false`, sin `reciboId` ni `reciboNombreArchivo`, y `efectivoRecibidoPor` opcional validado (1–80 caracteres alfabéticos).
+  - En ambas ramas se exige documento coherente en `/participantes_publicos`, `website == ''` (honeypot), cero campos de auditoría admin (`pagadoPor`, `pagadoEn`, `constanciaEnviadaEn`, `constanciaEnviadaPor`, `historial`, `asistencia`, `eliminado`), consentimiento de aviso de privacidad, autorización de tutor para menores de 18 años (`fechaCorteMayoriaEdad`), coherencia de categoría `Juvenil` (`fechaCorteJuvenil`), validación Unicode de nombres (`\p{L}`) y campo opcional `academia` sanitizado (2–80 caracteres sin símbolos de inyección ni URLs).
 - **`/participantes_publicos/{id}`:**
-  - Lectura pública sanitizada sin correo, WhatsApp, fecha de nacimiento, tutor ni recibo.
+  - Lectura pública sanitizada sin correo, WhatsApp, fecha de nacimiento, tutor, recibo, método de pago ni `academia`.
   - Para menores de edad, las reglas prohíben publicar el campo `edad` (solo se permite `rangoEdad`).
   - Se contrastan con el documento privado `folio`, `categoria`, `estatusPago`, `fechaRegistro` y la primera palabra del nombre (`validatePublicRosterMatch`).
-- **`/comprobantes/{id}`:** lectura y gestión solo para `isAdmin()`. Creación ligada 1:1 a participante nuevo (`!exists`), peso `<= 950,000` bytes/caracteres y prefijo MIME base64 estricto (`jpg`, `png`, `webp`, `pdf`).
+- **`/comprobantes/{id}`:** lectura y gestión solo para `isAdmin()`. Creación ligada 1:1 a participante nuevo (`!exists`) cuyo `metodoPago` no sea `'efectivo'`, peso `<= 950,000` bytes/caracteres y prefijo MIME base64 estricto (`jpg`, `png`, `webp`, `pdf`).
 - **`/registro_llaves/{hashId}`:** sin lectura ni actualización (`allow get, list, update: if false`) para evitar enumeración de correos o teléfonos. Creación exige ID SHA-256 de 64 caracteres, registro abierto y participante nuevo en el mismo batch.
-- **`/lista_espera/{esperaId}`:** lectura, edición y purga solo para `isAdmin()`. Creación pública exige ID determinista SHA-256 de 64 hexadecimales (derivado del correo normalizado), registro abierto, `habilitarListaEspera != false`, consentimiento de menor y coherencia de categoría.
-- **`/configuracion/general` y `/patrocinadores`:** lectura pública, escritura exclusiva de `isAdmin()`, validando URLs seguras (`https://` o `#`).
+- **`/lista_espera/{esperaId}`:** lectura, edición y purga solo para `isAdmin()`. Creación pública exige ID determinista SHA-256 de 64 hexadecimales (derivado del correo normalizado), registro abierto, `habilitarListaEspera != false`, consentimiento de menor, coherencia de categoría y `academia` opcional validada.
+- **`/configuracion/general` y `/patrocinadores`:** lectura pública, escritura exclusiva de `isAdmin()`, validando URLs seguras (`https://` o `#`), límites de longitud (`conceptoTransferencia <= 60`, `indicacionesEfectivo <= 500`, `indicacionesPago <= 1000`) e interruptores booleanos (`mostrarContadorPublico`, `permitirPagoEfectivo`).
+
+---
+
+## 2B. Generación local de Constancias PDF en el navegador
+
+- **Cero almacenamiento de PDFs o envío de PII por red:** las constancias `constancia-<FOLIO>.pdf` se generan únicamente en la memoria del navegador con `jspdf` (importado bajo demanda, solo texto y formas geométricas, sin HTML externo ni llamadas a servidores de terceros).
+- **Auditoría restringida:** los campos opcionales `constanciaEnviadaEn` y `constanciaEnviadaPor` están incluidos en `hasNoAdminAuditFields(data)`, por lo que el público jamás puede escribirlos al registrarse.
+- **Sin re-descarga anónima sin sesión:** el jugador descarga o comparte su constancia inmediatamente al concluir el registro con los datos recién capturados; no existe consulta pública de PDFs por folio (evita exposición de datos personales).
+- **Gestión segura de memoria y consola:** los `URL.createObjectURL` se revocan tras disparar la descarga, la CSP vigente no se afloja y los textos de usuario pasan por sanitización previa para que símbolos extraños no rompan el documento.
 
 ---
 
@@ -61,6 +73,8 @@ Todas las cabeceras de producción y vista previa local provienen de un solo arc
 |---|---|---|
 | **Llaves `/registro_llaves` no verificables por hash en servidor** | Firestore Rules no dispone de función nativa `sha256()` para comparar el ID de 64 hex con `correo`/`whatsapp`. | `R3` obliga a crear un participante nuevo en el mismo batch con registro abierto; el panel admin detecta posibles duplicados (`findPossibleDuplicates`) y permite liberar llaves. |
 | **Spam o relleno de `/lista_espera`** | Las reglas tampoco pueden contar documentos globales ni validar criptográficamente el hash del correo en el servidor. | ID determinista evita repetición del mismo correo desde el cliente legítimo; App Check (reCAPTCHA Enterprise) mitiga bots; botón admin **«Vaciar convertidos / antiguos»** permite limpieza rápida. |
+| **Riesgo de abuso/ocupación de cupo en registros en efectivo** | Registrarse en efectivo no requiere subir comprobante ni pago inmediato, por lo que un usuario malintencionado podría apartar varios lugares hasta agotar el cupo. | Interruptor `permitirPagoEfectivo` apagado por defecto; estatus nace siempre como `pendiente`; WhatsApp obligatorio de 10 dígitos para verificar identidad; App Check (reCAPTCHA Enterprise) cuando se active; filtro **«Efectivo pendiente»** + borrado en lote en admin. **Decisión pendiente del organizador:** definir si los registros en efectivo pendientes cuentan para el cupo y en cuántos días se liberan si no liquidan. |
+| **Limitación del contador público oculto (`mostrarContadorPublico: false`)** | Ocultar los contadores numéricos en `Navbar`, `Hero`, `InfoSection`, `ParticipantsPage` y `RegistrationForm` únicamente oculta cifras en la interfaz. | Mientras `/participantes_publicos` permanezca con lectura pública, cualquier visitante puede contar manualmente los nombres listados. **Decisión pendiente del organizador:** resolver si el padrón seguirá siendo público o se restringirá. |
 | **Datos bancarios públicos por diseño** | Para recibir transferencias, CLABE, banco, titular y WhatsApp deben mostrarse al público tras configurarlos. | Mientras sigan valores de ejemplo (`000000000000000000`), el formulario se bloquea automáticamente (`paymentConfig.ts`). Ningún dato bancario real vive en el repositorio. |
 | **Límites de cuota gratuita (Spark)** | Sin tarjeta ni plan Blaze, superar 50,000 lecturas o 20,000 escrituras diarias devolverá `resource-exhausted` (sin cobros sorpresa). | Listener del padrón pausado en segundo plano, caché breve de 60 s, consulta acotada a 500 registros y plan de contingencia en `docs/PLAN-DE-CAPACIDAD.md`. |
 

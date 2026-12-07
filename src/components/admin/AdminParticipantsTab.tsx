@@ -1,7 +1,6 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import {
   Participant,
-  TournamentCategory,
   TournamentConfig,
   WaitlistEntry,
   normalizeCategory,
@@ -32,8 +31,16 @@ import {
   formatWhatsAppUrl,
   findPossibleDuplicates,
   PRIVACY_NOTICE_VERSION,
+  cleanAcademia,
+  normalizePersonName,
+  getPaymentMethodLabel,
+  normalizePaymentMethod,
 } from '../../utils/tournamentUtils';
 import { copyTextSafely } from '../../utils/paymentConfig';
+import {
+  generateBatchConstanciasPdfBytes,
+  downloadPdfBlob,
+} from '../../utils/constanciaUtils';
 import {
   exportParticipantsToPDF,
   exportParticipantsToExcel,
@@ -44,11 +51,13 @@ import {
 import { processReceiptFile, ProcessedReceiptFile } from '../../utils/receiptUtils';
 import { AdminStatsView } from './AdminStatsView';
 import {
+  AdminCreateFormState,
   AdminEditParticipantModal,
   AdminCreateParticipantModal,
   AdminHistoryModal,
   AdminReleaseKeyModal,
   AdminConfirmDialog,
+  AdminConstanciaModal,
 } from './AdminParticipantModals';
 import {
   Search,
@@ -79,6 +88,7 @@ import {
   Hourglass,
   Users,
   Swords,
+  FileBadge2,
 } from 'lucide-react';
 
 interface AdminParticipantsTabProps {
@@ -105,6 +115,21 @@ type ConfirmActionState =
   | { kind: 'backup_json' }
   | null;
 
+const EMPTY_CREATE_FORM: AdminCreateFormState = {
+  nombre: '',
+  fechaNacimiento: '2000-01-01',
+  whatsapp: '',
+  correo: '',
+  categoria: 'Libre',
+  estatusPago: 'pagado',
+  metodoPago: 'transferencia',
+  efectivoRecibidoPor: '',
+  academia: '',
+  esAficionado: false,
+  esFemenil: false,
+  nombreTutor: '',
+};
+
 export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
   participants,
   waitlist,
@@ -117,8 +142,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
   const [subView, setSubView] = useState<SubView>('activos');
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('Todas');
-  const [paymentFilter, setPaymentFilter] = useState<'Todos' | 'pagado' | 'pendiente'>('Todos');
+  const [paymentFilter, setPaymentFilter] = useState<
+    'Todos' | 'pagado' | 'pendiente' | 'efectivo_pendiente'
+  >('Todos');
   const [receiptFilter, setReceiptFilter] = useState<'Todos' | 'con' | 'sin'>('Todos');
+  const [academiaFilter, setAcademiaFilter] = useState<string>('Todas');
   const [onlyDuplicates, setOnlyDuplicates] = useState(false);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -129,29 +157,29 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
 
   const [editingParticipant, setEditingParticipant] = useState<Participant | null>(null);
   const [historyTarget, setHistoryTarget] = useState<Participant | null>(null);
+  const [constanciaTarget, setConstanciaTarget] = useState<Participant | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [sourceWaitlistMeta, setSourceWaitlistMeta] = useState<{
+    id: string;
+    folio: string;
+  } | null>(null);
   const [showReleaseKeyModal, setShowReleaseKeyModal] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
   const [saving, setSaving] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ processed: number; total: number } | null>(
     null
   );
+  const [generatingBatchPdf, setGeneratingBatchPdf] = useState(false);
+  const [batchConstanciaProgress, setBatchConstanciaProgress] = useState<{
+    processed: number;
+    total: number;
+  } | null>(null);
 
   const [attachingForId, setAttachingForId] = useState<string | null>(null);
   const attachInputRef = useRef<HTMLInputElement>(null);
   const [attachTarget, setAttachTarget] = useState<Participant | null>(null);
 
-  const [newForm, setNewForm] = useState({
-    nombre: '',
-    fechaNacimiento: '2000-01-01',
-    whatsapp: '',
-    correo: '',
-    categoria: 'Libre' as TournamentCategory,
-    estatusPago: 'pagado' as 'pendiente' | 'pagado',
-    esAficionado: false,
-    esFemenil: false,
-    nombreTutor: '',
-  });
+  const [newForm, setNewForm] = useState<AdminCreateFormState>(EMPTY_CREATE_FORM);
   const [newReceipt, setNewReceipt] = useState<ProcessedReceiptFile | null>(null);
 
   const refreshPublicRosterIds = useCallback(async () => {
@@ -179,6 +207,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
     const anyModalOpen = Boolean(
       editingParticipant ||
         historyTarget ||
+        constanciaTarget ||
         showCreateModal ||
         showReleaseKeyModal ||
         confirmAction
@@ -187,6 +216,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
   }, [
     editingParticipant,
     historyTarget,
+    constanciaTarget,
     showCreateModal,
     showReleaseKeyModal,
     confirmAction,
@@ -218,19 +248,43 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
     return activeParticipants.filter((p) => p.id && !publicRosterIds.has(p.id)).length;
   }, [activeParticipants, publicRosterIds]);
 
+  const academiaOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of activeParticipants) {
+      const cleaned = cleanAcademia(p.academia);
+      if (!cleaned) continue;
+      const key = normalizePersonName(cleaned);
+      if (!map.has(key)) {
+        map.set(key, cleaned);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'es-MX'));
+  }, [activeParticipants]);
+
   const filtered = useMemo(() => {
-    const term = searchTerm.toLowerCase().trim();
+    const rawTerm = searchTerm.trim();
+    const lowerTerm = rawTerm.toLowerCase();
+    const normTerm = normalizePersonName(rawTerm);
     return activeParticipants.filter((p) => {
+      const normName = normalizePersonName(p.nombre || '');
+      const normAcad = p.academia ? normalizePersonName(p.academia) : '';
       const matchesSearch =
-        !term ||
-        p.nombre.toLowerCase().includes(term) ||
-        (p.folio && p.folio.toLowerCase().includes(term)) ||
-        p.whatsapp.includes(term) ||
-        p.correo.toLowerCase().includes(term);
+        !rawTerm ||
+        normName.includes(normTerm) ||
+        normAcad.includes(normTerm) ||
+        (p.folio && p.folio.toLowerCase().includes(lowerTerm)) ||
+        p.whatsapp.includes(lowerTerm) ||
+        p.correo.toLowerCase().includes(lowerTerm);
 
       const normCat = normalizeCategory(p.categoria);
       const matchesCategory = categoryFilter === 'Todas' || normCat === categoryFilter;
-      const matchesPayment = paymentFilter === 'Todos' || p.estatusPago === paymentFilter;
+      const matchesPayment =
+        paymentFilter === 'Todos' ||
+        (paymentFilter === 'efectivo_pendiente'
+          ? p.estatusPago === 'pendiente' && normalizePaymentMethod(p.metodoPago) === 'efectivo'
+          : p.estatusPago === paymentFilter);
 
       const hasReceipt = Boolean(p.tieneRecibo || p.reciboId);
       const matchesReceipt =
@@ -238,9 +292,22 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
         (receiptFilter === 'con' && hasReceipt) ||
         (receiptFilter === 'sin' && !hasReceipt);
 
+      const matchesAcademia =
+        academiaFilter === 'Todas' ||
+        (academiaFilter === 'SinAcademia'
+          ? !cleanAcademia(p.academia)
+          : Boolean(p.academia && normalizePersonName(p.academia) === academiaFilter));
+
       const matchesDup = !onlyDuplicates || (p.id ? duplicatesMap.has(p.id) : false);
 
-      return matchesSearch && matchesCategory && matchesPayment && matchesReceipt && matchesDup;
+      return (
+        matchesSearch &&
+        matchesCategory &&
+        matchesPayment &&
+        matchesReceipt &&
+        matchesAcademia &&
+        matchesDup
+      );
     });
   }, [
     activeParticipants,
@@ -248,6 +315,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
     categoryFilter,
     paymentFilter,
     receiptFilter,
+    academiaFilter,
     onlyDuplicates,
     duplicatesMap,
   ]);
@@ -288,6 +356,42 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
       );
     } catch {
       onNotify('No se pudo actualizar el estatus de pago.', 'error');
+    }
+  };
+
+  const handleConfirmCashPayment = async (p: Participant) => {
+    if (!p.id) return;
+    try {
+      await updateParticipant(p.id, { estatusPago: 'pagado' }, actorName, config.fechaIso);
+      onNotify(`Pago en efectivo confirmado para ${p.nombre}.`, 'success');
+    } catch {
+      onNotify('No se pudo confirmar el pago en efectivo.', 'error');
+    }
+  };
+
+  const handleBatchConstancias = async (targets: Participant[]) => {
+    if (targets.length === 0) {
+      onNotify('Selecciona al menos un participante para generar constancias.', 'error');
+      return;
+    }
+    setGeneratingBatchPdf(true);
+    setBatchConstanciaProgress({ processed: 0, total: targets.length });
+    try {
+      const { blob, fileName, pageCount } = await generateBatchConstanciasPdfBytes(
+        targets,
+        config,
+        (processed, total) => setBatchConstanciaProgress({ processed, total })
+      );
+      downloadPdfBlob(blob, fileName);
+      onNotify(`PDF múltiple generado (${pageCount} constancias) en ${fileName}.`, 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudieron generar las constancias en lote.',
+        'error'
+      );
+    } finally {
+      setGeneratingBatchPdf(false);
+      setBatchConstanciaProgress(null);
     }
   };
 
@@ -340,6 +444,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
     if (!editingParticipant || !editingParticipant.id) return;
     setSaving(true);
     try {
+      const nextMethod = normalizePaymentMethod(editingParticipant.metodoPago);
       await updateParticipant(
         editingParticipant.id,
         {
@@ -349,6 +454,10 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           correo: editingParticipant.correo.trim().toLowerCase(),
           categoria: normalizeCategory(editingParticipant.categoria),
           estatusPago: editingParticipant.estatusPago,
+          academia: editingParticipant.academia ?? '',
+          metodoPago: nextMethod,
+          efectivoRecibidoPor:
+            nextMethod === 'efectivo' ? editingParticipant.efectivoRecibidoPor ?? '' : '',
           esAficionado: Boolean(editingParticipant.esAficionado),
           esFemenil: Boolean(editingParticipant.esFemenil),
         },
@@ -358,8 +467,13 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
       setEditingParticipant(null);
       await refreshPublicRosterIds();
       onNotify('Participante actualizado correctamente.', 'success');
-    } catch {
-      onNotify('Error al actualizar participante. Revisa los datos (WhatsApp 10 dígitos).', 'error');
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : 'Error al actualizar participante. Revisa los datos (WhatsApp 10 dígitos).',
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -375,6 +489,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
     setSaving(true);
     try {
       const nowIso = new Date().toISOString();
+      const cleanedAcad = cleanAcademia(newForm.academia);
       await createParticipantAsAdmin(
         {
           nombre: newForm.nombre.trim(),
@@ -383,6 +498,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           correo: newForm.correo.trim().toLowerCase(),
           categoria: newForm.categoria,
           estatusPago: newForm.estatusPago,
+          metodoPago: newForm.metodoPago,
+          ...(newForm.metodoPago === 'efectivo' && newForm.efectivoRecibidoPor.trim()
+            ? { efectivoRecibidoPor: newForm.efectivoRecibidoPor.trim() }
+            : {}),
+          ...(cleanedAcad ? { academia: cleanedAcad } : {}),
           esAficionado: newForm.esAficionado,
           esFemenil: newForm.esFemenil,
           aceptoAviso: true,
@@ -392,24 +512,24 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
             ? { nombreTutor: newForm.nombreTutor.trim(), consentimientoTutor: true }
             : {}),
         },
-        newReceipt,
-        { actorName, eventFechaIso: config.fechaIso }
+        newForm.metodoPago === 'efectivo' ? null : newReceipt,
+        {
+          actorName,
+          eventFechaIso: config.fechaIso,
+          sourceWaitlistId: sourceWaitlistMeta?.id,
+        }
       );
       setShowCreateModal(false);
-      setNewForm({
-        nombre: '',
-        fechaNacimiento: '2000-01-01',
-        whatsapp: '',
-        correo: '',
-        categoria: 'Libre',
-        estatusPago: 'pagado',
-        esAficionado: false,
-        esFemenil: false,
-        nombreTutor: '',
-      });
+      setSourceWaitlistMeta(null);
+      setNewForm(EMPTY_CREATE_FORM);
       setNewReceipt(null);
       await refreshPublicRosterIds();
-      onNotify('Participante registrado manualmente con éxito.', 'success');
+      onNotify(
+        sourceWaitlistMeta
+          ? 'Participante convertido desde lista de espera con éxito.'
+          : 'Participante registrado manualmente con éxito.',
+        'success'
+      );
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'No se pudo registrar el participante.', 'error');
     } finally {
@@ -647,7 +767,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           <span className="font-festive text-xl text-sky-300 font-bold tabular-nums">
             {summary.totalConRecibo}{' '}
             <span className="text-[11px] text-amber-300 font-sans font-normal">
-              ({missingReceiptCount} sin)
+              ({missingReceiptCount} sin · {summary.totalEfectivoPendiente} efec. pend.)
             </span>
           </span>
         </div>
@@ -774,8 +894,8 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                 />
                 <input
                   type="text"
-                  aria-label="Buscar participante por folio, nombre, teléfono o correo"
-                  placeholder="Buscar folio, nombre, teléfono o correo..."
+                  aria-label="Buscar participante por folio, nombre, academia, teléfono o correo"
+                  placeholder="Buscar folio, nombre, academia, teléfono o correo..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="w-full bg-emerald-950 border border-emerald-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder-emerald-500 focus:outline-none focus:border-amber-400"
@@ -795,15 +915,35 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
 
               <select
                 aria-label="Filtrar por estatus de pago"
+                data-testid="admin-payment-filter"
                 value={paymentFilter}
                 onChange={(e) =>
-                  setPaymentFilter(e.target.value as 'Todos' | 'pagado' | 'pendiente')
+                  setPaymentFilter(
+                    e.target.value as 'Todos' | 'pagado' | 'pendiente' | 'efectivo_pendiente'
+                  )
                 }
                 className="bg-emerald-950 border border-emerald-700 rounded-xl px-2.5 py-2 text-xs text-emerald-200 focus:outline-none focus:border-amber-400"
               >
                 <option value="Todos">Todos pagos</option>
                 <option value="pagado">Pagados</option>
                 <option value="pendiente">Pendientes</option>
+                <option value="efectivo_pendiente">Efectivo pendiente</option>
+              </select>
+
+              <select
+                aria-label="Filtrar por academia o club"
+                data-testid="admin-academia-filter"
+                value={academiaFilter}
+                onChange={(e) => setAcademiaFilter(e.target.value)}
+                className="bg-emerald-950 border border-emerald-700 rounded-xl px-2.5 py-2 text-xs text-emerald-200 focus:outline-none focus:border-amber-400"
+              >
+                <option value="Todas">Todas academias</option>
+                <option value="SinAcademia">Sin academia</option>
+                {academiaOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
 
               <select
@@ -889,7 +1029,32 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => setShowCreateModal(true)}
+                disabled={generatingBatchPdf}
+                onClick={() => void handleBatchConstancias(exportSubset)}
+                className="inline-flex items-center gap-1 bg-sky-900 hover:bg-sky-800 disabled:opacity-60 text-sky-100 font-bold px-2.5 py-2 rounded-xl text-xs border border-sky-600 cursor-pointer"
+              >
+                {generatingBatchPdf ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <FileBadge2 size={14} />
+                )}
+                <span>
+                  {generatingBatchPdf && batchConstanciaProgress
+                    ? `Constancias ${batchConstanciaProgress.processed}/${batchConstanciaProgress.total}`
+                    : `Constancias (PDF múltiple)${
+                        selectedTargets.length > 0 ? ` (${selectedTargets.length})` : ''
+                      }`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSourceWaitlistMeta(null);
+                  setNewForm(EMPTY_CREATE_FORM);
+                  setNewReceipt(null);
+                  setShowCreateModal(true);
+                }}
                 className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-3.5 py-2 rounded-xl text-xs cursor-pointer"
               >
                 <UserPlus size={14} />
@@ -903,8 +1068,29 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
             <div className="bg-amber-400/15 border border-amber-400/60 px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-bold text-amber-200">
                 {selectedTargets.length} participante(s) seleccionado(s)
+                {generatingBatchPdf && batchConstanciaProgress
+                  ? ` · Procesados ${batchConstanciaProgress.processed} de ${batchConstanciaProgress.total}`
+                  : ''}
               </span>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={generatingBatchPdf}
+                  onClick={() => void handleBatchConstancias(selectedTargets)}
+                  data-testid="batch-constancias-btn"
+                  className="inline-flex items-center gap-1.5 bg-sky-700 hover:bg-sky-600 disabled:opacity-60 text-white font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+                >
+                  {generatingBatchPdf ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <FileBadge2 size={13} />
+                  )}
+                  <span>
+                    {generatingBatchPdf && batchConstanciaProgress
+                      ? `Procesados ${batchConstanciaProgress.processed} de ${batchConstanciaProgress.total}`
+                      : 'Constancias (PDF múltiple)'}
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setConfirmAction({ kind: 'batch_paid', targets: selectedTargets })}
@@ -988,6 +1174,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                     </th>
                     <th className="px-3 py-3">Folio</th>
                     <th className="px-3 py-3">Participante</th>
+                    <th className="px-3 py-3">Academia</th>
                     <th className="px-3 py-3">Categoría / Edad</th>
                     <th className="px-3 py-3">Contacto</th>
                     <th className="px-3 py-3">Recibo (Solo Admin)</th>
@@ -999,7 +1186,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                 <tbody className="divide-y divide-emerald-800/60">
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="px-4 py-10 text-center text-emerald-400">
+                      <td colSpan={10} className="px-4 py-10 text-center text-emerald-400">
                         No se encontraron participantes con los filtros actuales.
                       </td>
                     </tr>
@@ -1011,6 +1198,9 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                       const dupReasons = p.id ? duplicatesMap.get(p.id) : undefined;
                       const isSelected = Boolean(p.id && selectedIds.has(p.id));
                       const normCat = normalizeCategory(p.categoria);
+                      const methodLabel = getPaymentMethodLabel(p.metodoPago);
+                      const isCash = normalizePaymentMethod(p.metodoPago) === 'efectivo';
+                      const academiaLabel = cleanAcademia(p.academia);
 
                       return (
                         <tr key={p.id} className="hover:bg-emerald-900/35 transition-colors">
@@ -1043,6 +1233,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                                 {dupReasons.join(' · ')}
                               </span>
                             )}
+                          </td>
+                          <td className="px-3 py-3 text-emerald-200 max-w-[160px]">
+                            <span className="block truncate" title={academiaLabel || 'Sin academia'}>
+                              {academiaLabel || <span className="text-emerald-600">—</span>}
+                            </span>
                           </td>
                           <td className="px-3 py-3">
                             <span className="font-bold text-amber-200 block">{normCat}</span>
@@ -1094,42 +1289,76 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                                 </button>
                               </div>
                             ) : (
-                              <button
-                                type="button"
-                                disabled={isAttaching}
-                                onClick={() => {
-                                  setAttachTarget(p);
-                                  attachInputRef.current?.click();
-                                }}
-                                className="inline-flex items-center gap-1 bg-emerald-950 hover:bg-emerald-800 text-emerald-300 border border-emerald-700 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
-                              >
-                                {isAttaching ? (
-                                  <Loader2 size={12} className="animate-spin" />
-                                ) : (
-                                  <Upload size={12} />
+                              <div className="flex flex-col gap-1 items-start">
+                                {isCash && (
+                                  <span className="text-[10px] text-amber-300 font-semibold">
+                                    Sin recibo (Efectivo)
+                                  </span>
                                 )}
-                                <span>Subir recibo</span>
-                              </button>
+                                <button
+                                  type="button"
+                                  disabled={isAttaching}
+                                  onClick={() => {
+                                    setAttachTarget(p);
+                                    attachInputRef.current?.click();
+                                  }}
+                                  className="inline-flex items-center gap-1 bg-emerald-950 hover:bg-emerald-800 text-emerald-300 border border-emerald-700 px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                >
+                                  {isAttaching ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <Upload size={12} />
+                                  )}
+                                  <span>Subir recibo</span>
+                                </button>
+                              </div>
                             )}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => void handleTogglePayment(p)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
-                                isPaid
-                                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40 hover:bg-amber-500/20 hover:text-amber-300'
-                                  : 'bg-amber-500/20 text-amber-300 border-amber-400/40 hover:bg-emerald-500/20 hover:text-emerald-300'
-                              }`}
-                            >
-                              {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
-                              <span>{isPaid ? 'Pagado' : 'Pendiente'}</span>
-                            </button>
-                            {p.pagadoPor && isPaid && (
-                              <span className="block text-[9px] text-emerald-400 mt-0.5 truncate max-w-[120px]">
-                                Por: {p.pagadoPor}
-                              </span>
-                            )}
+                            <div className="flex flex-col items-start gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span
+                                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                                    isCash
+                                      ? 'bg-amber-500/15 text-amber-200 border-amber-400/40'
+                                      : 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                                  }`}
+                                >
+                                  {methodLabel}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleTogglePayment(p)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                                    isPaid
+                                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40 hover:bg-amber-500/20 hover:text-amber-300'
+                                      : 'bg-amber-500/20 text-amber-300 border-amber-400/40 hover:bg-emerald-500/20 hover:text-emerald-300'
+                                  }`}
+                                >
+                                  {isPaid ? <CheckCircle2 size={12} /> : <Clock size={12} />}
+                                  <span>{isPaid ? 'Pagado' : 'Pendiente'}</span>
+                                </button>
+                              </div>
+                              {isCash && !isPaid && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleConfirmCashPayment(p)}
+                                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg cursor-pointer"
+                                >
+                                  Confirmar pago en efectivo
+                                </button>
+                              )}
+                              {isCash && p.efectivoRecibidoPor && (
+                                <span className="text-[9px] text-amber-200/80 truncate max-w-[150px]">
+                                  Entregado a: {p.efectivoRecibidoPor}
+                                </span>
+                              )}
+                              {p.pagadoPor && isPaid && (
+                                <span className="block text-[9px] text-emerald-400 truncate max-w-[140px]">
+                                  Por: {p.pagadoPor}
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
                             <button
@@ -1149,6 +1378,20 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                             <div className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
+                                onClick={() => setConstanciaTarget(p)}
+                                className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border cursor-pointer text-[11px] font-bold ${
+                                  p.constanciaEnviadaEn
+                                    ? 'bg-emerald-800/80 hover:bg-emerald-700 text-emerald-200 border-emerald-500/60'
+                                    : 'bg-emerald-950 hover:bg-emerald-800 text-sky-200 border-emerald-700'
+                                }`}
+                                aria-label={`Constancia de ${p.nombre}`}
+                                title="Generar o enviar constancia PDF"
+                              >
+                                <FileBadge2 size={13} />
+                                <span>Constancia</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setHistoryTarget(p)}
                                 className="p-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-800 text-amber-300 border border-emerald-700 cursor-pointer"
                                 aria-label={`Ver bitácora de ${p.nombre}`}
@@ -1162,6 +1405,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                                   setEditingParticipant({
                                     ...p,
                                     categoria: normalizeCategory(p.categoria),
+                                    metodoPago: normalizePaymentMethod(p.metodoPago),
                                   })
                                 }
                                 className="p-1.5 rounded-lg bg-emerald-950 hover:bg-emerald-800 text-emerald-200 border border-emerald-700 cursor-pointer"
@@ -1247,6 +1491,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                           <span className="text-[10px] text-emerald-400 font-mono block">
                             {entry.correo}
                           </span>
+                          {cleanAcademia(entry.academia) && (
+                            <span className="text-[10px] text-sky-300 block">
+                              Academia: {cleanAcademia(entry.academia)}
+                            </span>
+                          )}
                           {entry.nombreTutor && (
                             <span className="text-[10px] text-amber-300 block">
                               Tutor: {entry.nombreTutor}
@@ -1291,15 +1540,51 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                             <option value="convertido">Convertido</option>
                           </select>
                         </td>
-                        <td className="px-3 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmAction({ kind: 'delete_waitlist', entry })}
-                            className="p-1.5 rounded-lg bg-red-950/80 hover:bg-red-800 text-red-300 border border-red-800 cursor-pointer"
-                            aria-label={`Eliminar de lista de espera a ${entry.nombre}`}
-                          >
-                            <Trash2 size={13} />
-                          </button>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {entry.estatus !== 'convertido' && entry.id && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSourceWaitlistMeta({
+                                    id: entry.id!,
+                                    folio: entry.folio,
+                                  });
+                                  setNewForm({
+                                    nombre: entry.nombre,
+                                    fechaNacimiento: entry.fechaNacimiento,
+                                    whatsapp: entry.whatsapp,
+                                    correo: entry.correo,
+                                    categoria: normalizeCategory(entry.categoria),
+                                    estatusPago: 'pendiente',
+                                    metodoPago:
+                                      config.permitirPagoEfectivo === true
+                                        ? 'efectivo'
+                                        : 'transferencia',
+                                    efectivoRecibidoPor: '',
+                                    academia: cleanAcademia(entry.academia) || '',
+                                    esAficionado: Boolean(entry.esAficionado),
+                                    esFemenil: Boolean(entry.esFemenil),
+                                    nombreTutor: entry.nombreTutor || '',
+                                  });
+                                  setNewReceipt(null);
+                                  setShowCreateModal(true);
+                                }}
+                                className="inline-flex items-center gap-1 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black px-2.5 py-1.5 rounded-lg text-[11px] cursor-pointer"
+                              >
+                                <UserPlus size={12} />
+                                <span>Convertir</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setConfirmAction({ kind: 'delete_waitlist', entry })}
+                              className="p-1.5 rounded-lg bg-red-950/80 hover:bg-red-800 text-red-300 border border-red-800 cursor-pointer"
+                              aria-label={`Eliminar de lista de espera a ${entry.nombre}`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1394,11 +1679,30 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           saving={saving}
           newForm={newForm}
           newReceipt={newReceipt}
+          sourceWaitlistFolio={sourceWaitlistMeta?.folio}
           onChangeForm={setNewForm}
           onChangeReceipt={setNewReceipt}
           onNotify={onNotify}
           onSubmit={(e) => void handleCreateSubmit(e)}
-          onClose={() => setShowCreateModal(false)}
+          onClose={() => {
+            setShowCreateModal(false);
+            setSourceWaitlistMeta(null);
+          }}
+        />
+      )}
+
+      {constanciaTarget && (
+        <AdminConstanciaModal
+          participant={constanciaTarget}
+          config={config}
+          actorName={actorName}
+          onMarkedSent={(sentAt, sentBy) =>
+            setConstanciaTarget((prev) =>
+              prev ? { ...prev, constanciaEnviadaEn: sentAt, constanciaEnviadaPor: sentBy } : prev
+            )
+          }
+          onNotify={onNotify}
+          onClose={() => setConstanciaTarget(null)}
         />
       )}
 

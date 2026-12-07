@@ -147,9 +147,9 @@ async function fillAndSubmitRegistration(
     waitlistMode?: boolean;
   }
 ) {
+  await page.locator('#reg-nombre').fill(opts.nombre);
   await page.locator('#reg-paterno').fill(opts.paterno);
   await page.locator('#reg-materno').fill(opts.materno || '');
-  await page.locator('#reg-nombre').fill(opts.nombre);
   await page.locator('#reg-bday').fill(opts.bday);
 
   if (opts.tutorName) {
@@ -195,19 +195,23 @@ test.describe('Torneo del Pavo 2026 - Flujos E2E críticos contra emulador', () 
   }) => {
     await page.goto('/', { waitUntil: 'load' });
 
-    // Leyenda de concepto de transferencia visible con texto por defecto junto a la CLABE
-    await expect(page.locator('[data-testid="info-transfer-concept"]')).toContainText('PAVO-EMILIANOP');
-    await expect(page.locator('[data-testid="form-transfer-concept"]')).toContainText('PAVO-EMILIANOP');
-
-    // Leyenda personalizada desde Firestore se refleja en la página pública y en el formulario
-    await patchDoc('configuracion', 'general', {
-      conceptoTransferencia: 'Concepto E2E: PAVO + NOMBRE',
-    });
+    // Concepto de transferencia con leyenda por defecto junto a la CLABE
     await expect(page.locator('[data-testid="info-transfer-concept"]')).toContainText(
-      'Concepto E2E: PAVO + NOMBRE'
+      'PAVO-EMILIANOP'
     );
     await expect(page.locator('[data-testid="form-transfer-concept"]')).toContainText(
-      'Concepto E2E: PAVO + NOMBRE'
+      'PAVO-EMILIANOP'
+    );
+
+    // Concepto personalizado desde Firestore se refleja en la página pública y en el formulario
+    await patchDoc('configuracion', 'general', {
+      conceptoTransferencia: 'Concepto E2E: PAVO 2026',
+    });
+    await expect(page.locator('[data-testid="info-transfer-concept"]')).toContainText(
+      'Concepto E2E: PAVO 2026'
+    );
+    await expect(page.locator('[data-testid="form-transfer-concept"]')).toContainText(
+      'Concepto E2E: PAVO 2026'
     );
 
     // Archivo inválido (.txt) y demasiado grande (> 8 MB) rechazados con aviso

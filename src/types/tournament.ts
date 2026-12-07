@@ -22,6 +22,8 @@ export interface ParticipantHistoryEntry {
   detalle?: string;
 }
 
+export type PaymentMethod = 'transferencia' | 'efectivo';
+
 export interface Participant {
   id?: string;
   nombre: string;
@@ -34,6 +36,9 @@ export interface Participant {
   folio: string;
   esFemenil?: boolean;
   esAficionado?: boolean;
+  metodoPago?: PaymentMethod;
+  efectivoRecibidoPor?: string;
+  academia?: string;
   tieneRecibo?: boolean;
   reciboId?: string;
   reciboNombreArchivo?: string;
@@ -44,9 +49,11 @@ export interface Participant {
   consentimientoTutor?: boolean;
   nombreTutor?: string;
   fechaConsentimiento?: string;
-  // Auditoría, check-in y borrado suave (solo admin)
+  // Auditoría, constancia, check-in y borrado suave (solo admin)
   pagadoPor?: string;
   pagadoEn?: string;
+  constanciaEnviadaEn?: string;
+  constanciaEnviadaPor?: string;
   historial?: ParticipantHistoryEntry[];
   asistencia?: boolean;
   asistenciaEn?: string;
@@ -77,6 +84,7 @@ export interface WaitlistEntry {
   categoria: TournamentCategory;
   esFemenil?: boolean;
   esAficionado?: boolean;
+  academia?: string;
   estatus: 'en_espera' | 'contactado' | 'convertido';
   fechaRegistro: string;
   folio: string;
@@ -144,6 +152,9 @@ export interface TournamentConfig {
   transitoriosTexto: string;
   indicacionesPago: string;
   conceptoTransferencia?: string;
+  mostrarContadorPublico?: boolean;
+  permitirPagoEfectivo?: boolean;
+  indicacionesEfectivo?: string;
 }
 
 export interface Sponsor {
@@ -240,6 +251,10 @@ export const DEFAULT_CONFIG: TournamentConfig = {
   indicacionesPago: `Realiza tu aportación de $200.00 MXN en efectivo en sede autorizada o por transferencia bancaria SPEI a la cuenta oficial configurada por el comité. Sube la foto o captura de tu comprobante de pago al momento de inscribirte.`,
   conceptoTransferencia:
     'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
+  mostrarContadorPublico: true,
+  permitirPagoEfectivo: false,
+  indicacionesEfectivo:
+    'Entrega tu cuota en efectivo directamente con el Comité Organizador en la sede oficial antes del cierre de inscripciones o coordina la entrega por el WhatsApp oficial.',
 };
 
 function createSponsorBadgeSvg(

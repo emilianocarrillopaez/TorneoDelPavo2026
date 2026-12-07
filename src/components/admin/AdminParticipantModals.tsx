@@ -1,8 +1,41 @@
 import React, { useRef, useState } from 'react';
-import { Participant, TournamentCategory } from '../../types/tournament';
+import {
+  Participant,
+  PaymentMethod,
+  TournamentCategory,
+  TournamentConfig,
+  normalizeCategory,
+} from '../../types/tournament';
 import { ProcessedReceiptFile, processReceiptFile } from '../../utils/receiptUtils';
+import {
+  cleanAcademia,
+  formatWhatsAppUrl,
+  getPaymentMethodLabel,
+  normalizePaymentMethod,
+} from '../../utils/tournamentUtils';
+import {
+  CONSTANCIA_SEMIAUTO_EXPLANATION,
+  buildAdminConstanciaWhatsAppText,
+  downloadPdfBlob,
+  generateConstanciaPdfBytes,
+  getConstanciaStatusLabel,
+  shareOrDownloadConstanciaPdf,
+} from '../../utils/constanciaUtils';
+import { markConstanciaSent } from '../../services/tournamentService';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { X, Receipt, AlertTriangle, History, KeyRound } from 'lucide-react';
+import {
+  X,
+  Receipt,
+  AlertTriangle,
+  History,
+  KeyRound,
+  FileBadge2,
+  Download,
+  Share2,
+  MessageCircle,
+  CheckCircle2,
+  Loader2,
+} from 'lucide-react';
 
 interface EditModalProps {
   participant: Participant;
@@ -40,7 +73,7 @@ export const AdminEditParticipantModal: React.FC<EditModalProps> = ({
         ref={ref}
         tabIndex={-1}
         onSubmit={onSubmit}
-        className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-md w-full p-5 space-y-3 text-white shadow-2xl focus:outline-none"
+        className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 space-y-3 text-white shadow-2xl focus:outline-none"
       >
         <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
           <h4 id="edit-participant-title" className="font-festive text-lg text-yellow-300">
@@ -153,6 +186,62 @@ export const AdminEditParticipantModal: React.FC<EditModalProps> = ({
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="edit-academia" className="text-emerald-300 font-bold block mb-1">
+                Academia o club (opcional)
+              </label>
+              <input
+                id="edit-academia"
+                type="text"
+                maxLength={80}
+                placeholder="Déjalo vacío para quitarlo"
+                value={participant.academia || ''}
+                onChange={(e) => onChange({ ...participant, academia: e.target.value })}
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="edit-metodo-pago" className="text-emerald-300 font-bold block mb-1">
+                Forma de pago
+              </label>
+              <select
+                id="edit-metodo-pago"
+                value={normalizePaymentMethod(participant.metodoPago)}
+                onChange={(e) =>
+                  onChange({
+                    ...participant,
+                    metodoPago: e.target.value as PaymentMethod,
+                  })
+                }
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              >
+                <option value="transferencia">Transferencia</option>
+                <option value="efectivo">Efectivo</option>
+              </select>
+            </div>
+          </div>
+
+          {normalizePaymentMethod(participant.metodoPago) === 'efectivo' && (
+            <div>
+              <label htmlFor="edit-recibido-por" className="text-emerald-300 font-bold block mb-1">
+                ¿Quién recibió el efectivo? (opcional)
+              </label>
+              <input
+                id="edit-recibido-por"
+                type="text"
+                maxLength={80}
+                placeholder="Nombre de quien recibió el efectivo"
+                value={participant.efectivoRecibidoPor || ''}
+                onChange={(e) =>
+                  onChange({ ...participant, efectivoRecibidoPor: e.target.value })
+                }
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+          )}
+
           <div className="flex items-center gap-4 pt-1">
             <label htmlFor="edit-afic" className="inline-flex items-center gap-1.5 cursor-pointer">
               <input
@@ -196,21 +285,27 @@ export const AdminEditParticipantModal: React.FC<EditModalProps> = ({
   );
 };
 
+export interface AdminCreateFormState {
+  nombre: string;
+  fechaNacimiento: string;
+  whatsapp: string;
+  correo: string;
+  categoria: TournamentCategory;
+  estatusPago: 'pendiente' | 'pagado';
+  metodoPago: PaymentMethod;
+  efectivoRecibidoPor: string;
+  academia: string;
+  esAficionado: boolean;
+  esFemenil: boolean;
+  nombreTutor: string;
+}
+
 interface CreateModalProps {
   saving: boolean;
-  newForm: {
-    nombre: string;
-    fechaNacimiento: string;
-    whatsapp: string;
-    correo: string;
-    categoria: TournamentCategory;
-    estatusPago: 'pendiente' | 'pagado';
-    esAficionado: boolean;
-    esFemenil: boolean;
-    nombreTutor: string;
-  };
+  newForm: AdminCreateFormState;
   newReceipt: ProcessedReceiptFile | null;
-  onChangeForm: (next: CreateModalProps['newForm']) => void;
+  sourceWaitlistFolio?: string | null;
+  onChangeForm: (next: AdminCreateFormState) => void;
   onChangeReceipt: (next: ProcessedReceiptFile | null) => void;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -221,6 +316,7 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
   saving,
   newForm,
   newReceipt,
+  sourceWaitlistFolio,
   onChangeForm,
   onChangeReceipt,
   onNotify,
@@ -248,11 +344,11 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
         ref={ref}
         tabIndex={-1}
         onSubmit={onSubmit}
-        className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-md w-full p-5 space-y-3 text-white shadow-2xl focus:outline-none"
+        className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 space-y-3 text-white shadow-2xl focus:outline-none"
       >
         <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
           <h4 id="create-participant-title" className="font-festive text-lg text-yellow-300">
-            Registro Manual (Admin)
+            {sourceWaitlistFolio ? `Convertir Espera (${sourceWaitlistFolio})` : 'Registro Manual (Admin)'}
           </h4>
           <button
             type="button"
@@ -263,6 +359,13 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
             <X size={18} />
           </button>
         </div>
+
+        {sourceWaitlistFolio && (
+          <div className="bg-sky-950/60 border border-sky-400/50 rounded-xl px-3 py-2 text-[11px] text-sky-200">
+            Al guardar, la entrada <strong>{sourceWaitlistFolio}</strong> se marcará automáticamente como{' '}
+            <strong>Convertido</strong> y se copiará su academia (si tenía).
+          </div>
+        )}
 
         <div className="space-y-2.5 text-xs">
           <div>
@@ -363,6 +466,63 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
               </select>
             </div>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="new-academia" className="text-emerald-300 font-bold block mb-1">
+                Academia o club (opcional)
+              </label>
+              <input
+                id="new-academia"
+                type="text"
+                maxLength={80}
+                placeholder="Ej. Academia Alfil"
+                value={newForm.academia}
+                onChange={(e) => onChangeForm({ ...newForm, academia: e.target.value })}
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="new-metodo-pago" className="text-emerald-300 font-bold block mb-1">
+                Forma de pago
+              </label>
+              <select
+                id="new-metodo-pago"
+                value={newForm.metodoPago}
+                onChange={(e) => {
+                  const nextMethod = e.target.value as PaymentMethod;
+                  onChangeForm({ ...newForm, metodoPago: nextMethod });
+                  if (nextMethod === 'efectivo') {
+                    onChangeReceipt(null);
+                  }
+                }}
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              >
+                <option value="transferencia">Transferencia</option>
+                <option value="efectivo">Efectivo</option>
+              </select>
+            </div>
+          </div>
+
+          {newForm.metodoPago === 'efectivo' && (
+            <div>
+              <label htmlFor="new-recibido-por" className="text-emerald-300 font-bold block mb-1">
+                ¿Quién recibió el efectivo? (opcional)
+              </label>
+              <input
+                id="new-recibido-por"
+                type="text"
+                maxLength={80}
+                placeholder="Nombre de quien recibió el efectivo"
+                value={newForm.efectivoRecibidoPor}
+                onChange={(e) =>
+                  onChangeForm({ ...newForm, efectivoRecibidoPor: e.target.value })
+                }
+                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
+              />
+            </div>
+          )}
+
           <div>
             <label htmlFor="new-tutor" className="text-emerald-300 font-bold block mb-1">
               Madre, padre o tutor (si es menor de 18)
@@ -377,36 +537,38 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
             />
           </div>
 
-          <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3">
-            <label
-              htmlFor="new-receipt-file"
-              className="text-[11px] font-bold text-amber-300 flex items-center gap-1 mb-1.5"
-            >
-              <Receipt size={13} aria-hidden="true" />
-              <span>Foto de recibo (opcional en alta manual)</span>
-            </label>
-            <input
-              id="new-receipt-file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                try {
-                  const processed = await processReceiptFile(f);
-                  onChangeReceipt(processed);
-                } catch (err) {
-                  onNotify(err instanceof Error ? err.message : 'Archivo no válido.', 'error');
-                }
-              }}
-              className="text-[11px] text-emerald-200 w-full"
-            />
-            {newReceipt && (
-              <p className="text-[10px] text-emerald-400 mt-1">
-                Listo: {newReceipt.fileName} ({Math.round(newReceipt.fileSize / 1024)} KB)
-              </p>
-            )}
-          </div>
+          {newForm.metodoPago !== 'efectivo' && (
+            <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3">
+              <label
+                htmlFor="new-receipt-file"
+                className="text-[11px] font-bold text-amber-300 flex items-center gap-1 mb-1.5"
+              >
+                <Receipt size={13} aria-hidden="true" />
+                <span>Foto de recibo (opcional en alta manual)</span>
+              </label>
+              <input
+                id="new-receipt-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  try {
+                    const processed = await processReceiptFile(f);
+                    onChangeReceipt(processed);
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : 'Archivo no válido.', 'error');
+                  }
+                }}
+                className="text-[11px] text-emerald-200 w-full"
+              />
+              {newReceipt && (
+                <p className="text-[10px] text-emerald-400 mt-1">
+                  Listo: {newReceipt.fileName} ({Math.round(newReceipt.fileSize / 1024)} KB)
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
@@ -715,6 +877,242 @@ export const AdminConfirmDialog: React.FC<{
             }`}
           >
             {saving ? 'Procesando...' : confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const AdminConstanciaModal: React.FC<{
+  participant: Participant;
+  config: TournamentConfig;
+  actorName: string;
+  onMarkedSent: (sentAt: string, sentBy: string) => void;
+  onNotify: (msg: string, type?: 'success' | 'error') => void;
+  onClose: () => void;
+}> = ({ participant, config, actorName, onMarkedSent, onNotify, onClose }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [busyAction, setBusyAction] = useState<'download' | 'share' | 'mark' | null>(null);
+  useFocusTrap(ref, onClose, true);
+
+  const statusLabel = getConstanciaStatusLabel(participant);
+  const academia = cleanAcademia(participant.academia);
+  const waText = buildAdminConstanciaWhatsAppText(participant, config);
+  const waUrl = formatWhatsAppUrl(participant.whatsapp, waText);
+
+  const handleDownload = async () => {
+    setBusyAction('download');
+    try {
+      const { blob, fileName } = await generateConstanciaPdfBytes(participant, config);
+      downloadPdfBlob(blob, fileName);
+      onNotify(`Constancia ${fileName} descargada.`, 'success');
+    } catch {
+      onNotify('No se pudo generar el PDF de la constancia.', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleShare = async () => {
+    setBusyAction('share');
+    try {
+      const result = await shareOrDownloadConstanciaPdf(participant, config, {
+        targetPhone: participant.whatsapp,
+        message: waText,
+      });
+      if (result.status === 'shared') {
+        onNotify('Constancia compartida desde tu dispositivo.', 'success');
+      } else if (result.status === 'fallback') {
+        onNotify(
+          `PDF ${result.fileName} descargado. Usa «Enviar por WhatsApp» para adjuntarlo al chat.`,
+          'success'
+        );
+      }
+    } catch {
+      onNotify('No se pudo compartir la constancia.', 'error');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleMarkSent = async () => {
+    setBusyAction('mark');
+    try {
+      const res = await markConstanciaSent(participant, actorName);
+      onMarkedSent(res.sentAt, res.sentBy);
+      onNotify(`Constancia de ${participant.folio} marcada como enviada.`, 'success');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo registrar el envío de constancia.',
+        'error'
+      );
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="constancia-modal-title"
+    >
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Cerrar modal de constancia"
+        onClick={onClose}
+        className="fixed inset-0 bg-transparent cursor-default"
+      />
+      <div
+        ref={ref}
+        tabIndex={-1}
+        className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-5 space-y-4 text-white shadow-2xl focus:outline-none text-xs"
+      >
+        <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
+          <h4
+            id="constancia-modal-title"
+            className="font-festive text-lg text-yellow-300 flex items-center gap-2"
+          >
+            <FileBadge2 size={18} className="text-amber-400" aria-hidden="true" />
+            <span>Constancia · {participant.folio}</span>
+          </h4>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar modal de constancia"
+            className="text-emerald-300 hover:text-white p-1 rounded-lg cursor-pointer"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3.5 space-y-1.5">
+          <div className="flex justify-between gap-2">
+            <span className="text-emerald-400">Participante:</span>
+            <strong className="text-white text-right">{participant.nombre}</strong>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-emerald-400">Categoría:</span>
+            <strong className="text-amber-200 text-right">
+              {normalizeCategory(participant.categoria)}
+            </strong>
+          </div>
+          {academia && (
+            <div className="flex justify-between gap-2">
+              <span className="text-emerald-400">Academia o club:</span>
+              <strong className="text-emerald-100 text-right">{academia}</strong>
+            </div>
+          )}
+          <div className="flex justify-between gap-2">
+            <span className="text-emerald-400">Forma de pago:</span>
+            <strong className="text-emerald-100 text-right">
+              {getPaymentMethodLabel(participant.metodoPago)}
+            </strong>
+          </div>
+          <div className="flex justify-between gap-2 border-t border-emerald-800/70 pt-1.5">
+            <span className="text-emerald-400">Estado en PDF:</span>
+            <strong
+              className={
+                participant.estatusPago === 'pagado' ? 'text-emerald-300' : 'text-amber-300'
+              }
+            >
+              {statusLabel}
+            </strong>
+          </div>
+        </div>
+
+        {participant.constanciaEnviadaEn && (
+          <div className="bg-emerald-500/15 border border-emerald-400/50 rounded-xl p-3 flex items-center gap-2 text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-300 shrink-0" aria-hidden="true" />
+            <span>
+              Marcada como enviada por{' '}
+              <strong className="text-white">
+                {participant.constanciaEnviadaPor || 'Administrador'}
+              </strong>{' '}
+              el{' '}
+              {new Date(participant.constanciaEnviadaEn).toLocaleString('es-MX', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })}
+              .
+            </span>
+          </div>
+        )}
+
+        <p className="text-[11px] text-emerald-200/90 bg-emerald-950/60 border border-emerald-800 rounded-xl p-3 leading-relaxed">
+          {CONSTANCIA_SEMIAUTO_EXPLANATION}
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleDownload()}
+            className="flex items-center justify-center gap-2 bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-emerald-950 font-black py-2.5 px-3 rounded-xl cursor-pointer"
+          >
+            {busyAction === 'download' ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : (
+              <Download size={15} />
+            )}
+            <span>Descargar PDF</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleShare()}
+            className="flex items-center justify-center gap-2 bg-emerald-800 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold py-2.5 px-3 rounded-xl border border-emerald-600 cursor-pointer"
+          >
+            {busyAction === 'share' ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : (
+              <Share2 size={15} />
+            )}
+            <span>Compartir archivo</span>
+          </button>
+
+          {waUrl ? (
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-500 text-white font-black py-2.5 px-3 rounded-xl sm:col-span-2"
+            >
+              <MessageCircle size={15} aria-hidden="true" />
+              <span>Enviar por WhatsApp ({participant.whatsapp})</span>
+            </a>
+          ) : (
+            <span className="text-center text-emerald-400 sm:col-span-2">
+              Sin número WhatsApp válido para enlace directo.
+            </span>
+          )}
+        </div>
+
+        <div className="border-t border-emerald-800 pt-3 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => void handleMarkSent()}
+            className="inline-flex items-center gap-1.5 bg-emerald-950 hover:bg-emerald-900 disabled:opacity-60 text-amber-200 border border-amber-400/50 font-bold px-3.5 py-2 rounded-xl cursor-pointer"
+          >
+            {busyAction === 'mark' ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <CheckCircle2 size={14} />
+            )}
+            <span>Marcar constancia como enviada</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 font-bold cursor-pointer"
+          >
+            Cerrar
           </button>
         </div>
       </div>

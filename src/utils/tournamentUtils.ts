@@ -15,7 +15,9 @@ import {
 } from '../constants/tournament';
 import {
   CATEGORY_DETAILS,
+  DEFAULT_CONFIG,
   Participant,
+  PaymentMethod,
   PublicParticipant,
   TournamentCategory,
   TournamentConfig,
@@ -243,7 +245,78 @@ export function normalizeTournamentConfig(raw: TournamentConfig): TournamentConf
     next.fechaCorteJuvenil = cutoffs.fechaCorteJuvenil;
   }
 
+  // Combinar ajustes nuevos con valores por defecto únicamente en memoria (sin escribir en Firestore)
+  if (typeof next.mostrarContadorPublico !== 'boolean') {
+    next.mostrarContadorPublico = DEFAULT_CONFIG.mostrarContadorPublico;
+  }
+  if (typeof next.permitirPagoEfectivo !== 'boolean') {
+    next.permitirPagoEfectivo = DEFAULT_CONFIG.permitirPagoEfectivo;
+  }
+  if (typeof next.indicacionesEfectivo !== 'string') {
+    next.indicacionesEfectivo = DEFAULT_CONFIG.indicacionesEfectivo;
+  }
+  if (typeof next.conceptoTransferencia !== 'string') {
+    next.conceptoTransferencia = DEFAULT_CONFIG.conceptoTransferencia;
+  }
+  if (typeof next.indicacionesPago !== 'string' || !next.indicacionesPago.trim()) {
+    next.indicacionesPago = DEFAULT_CONFIG.indicacionesPago;
+  }
+
   return next;
+}
+
+/**
+ * Indica si los contadores numéricos de inscritos/lugares/porcentaje pueden mostrarse al público.
+ */
+export function shouldShowPublicCounter(
+  config?: Pick<TournamentConfig, 'mostrarContadorPublico'> | null
+): boolean {
+  return config?.mostrarContadorPublico !== false;
+}
+
+export function normalizePaymentMethod(method?: string | null): PaymentMethod {
+  return method === 'efectivo' ? 'efectivo' : 'transferencia';
+}
+
+export function getPaymentMethodLabel(method?: string | null): 'Efectivo' | 'Transferencia' {
+  return method === 'efectivo' ? 'Efectivo' : 'Transferencia';
+}
+
+/**
+ * Combina DEFAULT_CONFIG con una configuración existente preservando datos reales de pago
+ * y los ajustes nuevos si ya existen en el documento.
+ */
+export function buildRestoredTournamentConfig(
+  current: Partial<TournamentConfig>,
+  hasRealPayment: boolean
+): TournamentConfig {
+  return normalizeTournamentConfig({
+    ...DEFAULT_CONFIG,
+    ...current,
+    ...(hasRealPayment
+      ? {
+          clabe: current.clabe ?? DEFAULT_CONFIG.clabe,
+          banco: current.banco ?? DEFAULT_CONFIG.banco,
+          titular: current.titular ?? DEFAULT_CONFIG.titular,
+          whatsappContacto: current.whatsappContacto ?? DEFAULT_CONFIG.whatsappContacto,
+        }
+      : {}),
+    ...(typeof current.mostrarContadorPublico === 'boolean'
+      ? { mostrarContadorPublico: current.mostrarContadorPublico }
+      : {}),
+    ...(typeof current.permitirPagoEfectivo === 'boolean'
+      ? { permitirPagoEfectivo: current.permitirPagoEfectivo }
+      : {}),
+    ...(typeof current.indicacionesEfectivo === 'string'
+      ? { indicacionesEfectivo: current.indicacionesEfectivo }
+      : {}),
+    ...(typeof current.conceptoTransferencia === 'string'
+      ? { conceptoTransferencia: current.conceptoTransferencia }
+      : {}),
+    ...(typeof current.indicacionesPago === 'string'
+      ? { indicacionesPago: current.indicacionesPago }
+      : {}),
+  });
 }
 
 function toIcsUtcTimestamp(ms: number): string {
@@ -405,6 +478,65 @@ export function getDynamicCategoryDetails(fechaIso?: string) {
 }
 
 export const PARTICIPANT_FULL_NAME_REGEX = /^[\p{L}][\p{L} .'-]{1,148}[\p{L}.]$/u;
+export const EFECTIVO_RECIBIDO_POR_REGEX = /^[\p{L} .'-]{1,80}$/u;
+export const ACADEMIA_REGEX = /^[\p{L}0-9 .,'\-&()/]{2,80}$/u;
+
+/**
+ * Recorta espacios y colapsa repetidos. Si queda vacío, retorna undefined para no guardar cadenas vacías.
+ */
+export function cleanAcademia(raw: string | undefined | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  return collapsed ? collapsed : undefined;
+}
+
+/**
+ * Valida el campo opcional de academia o club de ajedrez (2 a 80 caracteres).
+ */
+export function validateAcademia(raw: string | undefined | null): string | null {
+  if (raw == null || raw.trim() === '') return null;
+  if (/[\r\n]/.test(raw)) {
+    return 'La academia o club no debe contener saltos de línea.';
+  }
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (cleaned.length < 2) {
+    return 'La academia o club debe tener al menos 2 caracteres (o déjalo vacío).';
+  }
+  if (cleaned.length > 80) {
+    return 'La academia o club no debe exceder 80 caracteres.';
+  }
+  if (!ACADEMIA_REGEX.test(cleaned) || !/[\p{L}0-9]/u.test(cleaned)) {
+    return "La academia o club solo admite letras, números, espacios y los signos . , ' - & ( ) / (sin URLs ni símbolos especiales).";
+  }
+  return null;
+}
+
+/**
+ * Recorta y colapsa espacios para el nombre opcional de quien recibió el pago en efectivo.
+ */
+export function cleanEfectivoRecibidoPor(raw: string | undefined | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const collapsed = raw.trim().replace(/\s+/g, ' ');
+  return collapsed ? collapsed : undefined;
+}
+
+/**
+ * Valida el campo opcional "¿A quién le entregaste el efectivo?" (máx. 80 caracteres).
+ */
+export function validateEfectivoRecibidoPor(raw: string | undefined | null): string | null {
+  if (raw == null || raw.trim() === '') return null;
+  if (/[\r\n]/.test(raw)) {
+    return 'El nombre no debe contener saltos de línea.';
+  }
+  const cleaned = raw.trim().replace(/\s+/g, ' ');
+  if (cleaned.length > 80) {
+    return 'El nombre de quien recibió el efectivo no debe exceder 80 caracteres.';
+  }
+  if (!EFECTIVO_RECIBIDO_POR_REGEX.test(cleaned) || !/\p{L}/u.test(cleaned)) {
+    return "Solo se permiten letras, espacios, punto, apóstrofo y guion.";
+  }
+  return null;
+}
 
 export type NameBuildInput =
   | string
@@ -622,6 +754,9 @@ export interface RegistrationValidationInput {
   consentimientoTutor?: boolean;
   nombreTutor?: string;
   requireReceipt?: boolean;
+  metodoPago?: PaymentMethod;
+  efectivoRecibidoPor?: string;
+  academia?: string;
 }
 
 export interface RegistrationValidationErrors {
@@ -631,6 +766,8 @@ export interface RegistrationValidationErrors {
   correo?: string;
   categoria?: string;
   recibo?: string;
+  efectivoRecibidoPor?: string;
+  academia?: string;
   privacidad?: string;
   tutor?: string;
   general?: string;
@@ -710,10 +847,23 @@ export function validateRegistrationInput(
     errors.categoria = `Incoherencia de edad: Para la categoría Juvenil debes tener ${JUVENIL_MAX_AGE} años o menos cumplidos al ${cutoffs.eventDateSpanish} (edad calculada: ${calculatedAge} años). Tu categoría oficial es Libre.`;
   }
 
-  const requireReceipt = input.requireReceipt !== false;
+  const isCash = input.metodoPago === 'efectivo';
+  const requireReceipt = !isCash && input.requireReceipt !== false;
   if (requireReceipt && !input.hasReceipt) {
     errors.recibo =
       'Es obligatorio subir la foto o captura de tu recibo de pago para completar la inscripción.';
+  }
+
+  if (isCash) {
+    const recibidoPorErr = validateEfectivoRecibidoPor(input.efectivoRecibidoPor);
+    if (recibidoPorErr) {
+      errors.efectivoRecibidoPor = recibidoPorErr;
+    }
+  }
+
+  const academiaErr = validateAcademia(input.academia);
+  if (academiaErr) {
+    errors.academia = academiaErr;
   }
 
   if (!input.aceptoAviso) {
@@ -801,10 +951,12 @@ export interface AdminExportParticipantRow {
   categoria: string;
   edad: string;
   fechaNacimiento: string;
+  academia: string;
   aficionado: string;
   femenil: string;
   whatsapp: string;
   correo: string;
+  formaPago: string;
   estatusPago: string;
   asistencia: string;
   reciboEstado: string;
@@ -859,16 +1011,20 @@ export function buildParticipantExportRows(
       categoria: normalizeCategory(p.categoria),
       edad: age !== null ? `${age} años` : '-',
       fechaNacimiento: options.includeAdminReceiptLinks ? p.fechaNacimiento || '-' : '-',
+      academia: options.includeAdminReceiptLinks ? cleanAcademia(p.academia) || '-' : '-',
       aficionado: p.esAficionado ? 'Sí' : 'No',
       femenil: p.esFemenil ? 'Sí' : 'No',
       whatsapp: options.includeAdminReceiptLinks ? p.whatsapp : '',
       correo: options.includeAdminReceiptLinks ? p.correo : '',
+      formaPago: options.includeAdminReceiptLinks ? getPaymentMethodLabel(p.metodoPago) : '-',
       estatusPago: p.estatusPago === 'pagado' ? 'Pagado' : 'Pendiente',
       asistencia: p.asistencia ? 'Presente' : 'Pendiente',
       reciboEstado: options.includeAdminReceiptLinks
-        ? hasReceipt
-          ? 'Adjunto'
-          : 'Sin recibo'
+        ? p.metodoPago === 'efectivo' && !hasReceipt
+          ? 'Pago en efectivo'
+          : hasReceipt
+            ? 'Adjunto'
+            : 'Sin recibo'
         : '-',
       fechaRegistro: p.fechaRegistro
         ? new Date(p.fechaRegistro).toLocaleString('es-MX', {
@@ -881,7 +1037,9 @@ export function buildParticipantExportRows(
     if (options.includeAdminReceiptLinks) {
       row.reciboLink = p.reciboId
         ? buildAdminReceiptLink(p.reciboId, options.origin || '')
-        : 'Sin comprobante';
+        : p.metodoPago === 'efectivo'
+          ? 'Pago en efectivo'
+          : 'Sin comprobante';
     }
 
     return row;
@@ -895,6 +1053,7 @@ export function buildSwissPairingRows(participants: Participant[]): Array<{
   num: number;
   name: string;
   fed: string;
+  club: string;
   sex: string;
   birthYear: string;
   category: TournamentCategory;
@@ -907,6 +1066,7 @@ export function buildSwissPairingRows(participants: Participant[]): Array<{
       num: idx + 1,
       name: p.nombre.trim(),
       fed: 'MEX',
+      club: cleanAcademia(p.academia) || '',
       sex: p.esFemenil ? 'F' : '',
       birthYear: (p.fechaNacimiento || '').slice(0, 4),
       category: normalizeCategory(p.categoria),
@@ -922,6 +1082,9 @@ export interface TournamentExportSummary {
   totalPagados: number;
   totalPendientes: number;
   totalConRecibo: number;
+  totalEfectivo: number;
+  totalEfectivoPendiente: number;
+  totalTransferencia: number;
   totalAsistencias: number;
   totalJuvenil: number;
   totalLibre: number;
@@ -942,6 +1105,13 @@ export function buildTournamentExportSummary(
   const totalConRecibo = active.filter(
     (p) => 'tieneRecibo' in p && Boolean(p.tieneRecibo || p.reciboId)
   ).length;
+  const totalEfectivo = active.filter(
+    (p) => 'metodoPago' in p && p.metodoPago === 'efectivo'
+  ).length;
+  const totalEfectivoPendiente = active.filter(
+    (p) => 'metodoPago' in p && p.metodoPago === 'efectivo' && p.estatusPago !== 'pagado'
+  ).length;
+  const totalTransferencia = totalInscritos - totalEfectivo;
   const totalAsistencias = active.filter(
     (p) => 'asistencia' in p && Boolean(p.asistencia)
   ).length;
@@ -967,6 +1137,9 @@ export function buildTournamentExportSummary(
     totalPagados,
     totalPendientes,
     totalConRecibo,
+    totalEfectivo,
+    totalEfectivoPendiente,
+    totalTransferencia,
     totalAsistencias,
     totalJuvenil,
     totalLibre,

@@ -25,43 +25,46 @@ El código de la página **no contiene correos ni contraseñas fijas**. Debes au
 
 ---
 
-## 2. Configurar datos bancarios reales y verificar fechas
+## 2. Publicar y verificar primero las reglas de Firestore (en la base con nombre)
 
-Por seguridad, el código base ya no incluye números de cuenta ni teléfonos reales. Mientras sigan los datos de ejemplo (`000000000000000000`), el formulario público mostrará *"Datos de pago no disponibles; contacta al organizador"* y bloqueará el envío.
+> **Orden obligatorio tras actualizar el código:** publica **primero** `firestore.rules` en la base con nombre y **después** publica el sitio en Cloudflare Workers. Así evitas que los usuarios envíen campos nuevos (pago en efectivo, academia, concepto, auditoría de constancias) antes de que las reglas los autoricen.
 
-1. Inicia sesión en `/admin` (en local o tras publicar en Cloudflare).
-2. En el aviso amarillo superior presiona **Configurar ahora** (o ve a la pestaña **Convocatoria**).
-3. Captura los datos oficiales del torneo:
-   - **Banco**
-   - **Titular**
-   - **CLABE Interbancaria** (18 dígitos sin espacios)
-   - **WhatsApp Contacto** (10 dígitos)
-   - Confirma la fecha del evento (`2026-12-19T16:30:00-06:00`), la fecha límite de inscripción, el costo (`200`) y el cupo máximo (`100`). Las fechas de corte de mayoría de edad (`2008-12-19`) y Juvenil (`2007-12-19`) se actualizan automáticamente al guardar.
-4. Presiona **Guardar Cambios de Convocatoria**.
+Las reglas protegen la privacidad de menores, recibos, efectivo, academia e inscritos.
 
----
-
-## 3. Publicar y verificar las reglas de Firestore (en la base con nombre)
-
-Las reglas protegen la privacidad de menores, recibos e inscritos.
-
-1. Si hiciste cambios locales a `firestore.rules`, despliégalos siempre apuntando al proyecto correcto (el archivo `firebase.json` ya apunta a la base con nombre):
+1. Despliega siempre las reglas apuntando al proyecto y base con nombre configurados en `firebase.json`:
    ```bash
    bunx --no-install firebase login
    bunx --no-install firebase deploy --only firestore:rules,firestore:indexes --project yogic-decoder-5lxdt
    ```
-2. **Verificación visual obligatoria:** entra a **Firebase Console → Build → Firestore Database → base `ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2` → pestaña Reglas** y confirma que la fecha de publicación es reciente y que el contenido coincide con el archivo `firestore.rules` del repositorio (debe incluir las funciones `isValidWaitlistEntry`, `validatePublicRosterMatch` y el filtro Unicode `\\p{L}`).
+2. **Verificación visual obligatoria:** entra a **Firebase Console → Build → Firestore Database → base `ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2` → pestaña Reglas** y confirma que la fecha de publicación es reciente y que el contenido coincide con el archivo `firestore.rules` del repositorio (debe incluir `isCashPublicCreate`, `isValidAcademia`, `isValidEfectivoRecibidoPor`, `isValidWaitlistEntry`, `validatePublicRosterMatch` y los campos nuevos de `isValidConfig`).
 
 ---
 
-## 4. Publicar el sitio en Cloudflare Workers
+## 3. Publicar después el sitio en Cloudflare Workers
 
-El sitio web ya no se publica en Firebase Hosting. La URL pública oficial y el nombre del Worker viven en **`site.config.json`** (`https://torneodelpavo2026.clubdongonzalo.workers.dev`, `workerName`: `torneodelpavo2026`). **No dejes definida la variable `VITE_SITE_URL` en el panel de Cloudflare**, ya que tendría prioridad sobre `site.config.json` y podría reintroducir una URL equivocada. Si algún día cambia la URL del sitio, edita `site.config.json` y haz commit a `main`.
+El sitio web se publica en **Cloudflare Workers**. La URL pública oficial y el nombre del Worker viven en **`site.config.json`** (`https://torneodelpavo2026.clubdongonzalo.workers.dev`, `workerName`: `torneodelpavo2026`). **No dejes definida la variable `VITE_SITE_URL` en el panel de Cloudflare**, ya que tendría prioridad sobre `site.config.json` y podría reintroducir una URL equivocada. Si algún día cambia la URL del sitio, edita `site.config.json` y haz commit a `main`.
 
 Sigue la guía [`docs/DESPLIEGUE-CLOUDFLARE.md`](DESPLIEGUE-CLOUDFLARE.md) para:
 1. Conectar tu repositorio **privado** de GitHub al Worker **`torneodelpavo2026`** en **Cloudflare Workers**.
 2. Configurar **Build command:** `bun run build`, **Deploy command:** `npx wrangler deploy`, **Root directory** vacío y las **Build Variables** (`NODE_VERSION=22.23.5`, `BUN_VERSION=1.4.4`, `VITE_APP_ENV=production`; **sin** `VITE_SITE_URL`).
 3. Confirmar que el despliegue sirvió `https://torneodelpavo2026.clubdongonzalo.workers.dev` y que `canonical`, `sitemap.xml`, `robots.txt` y las tarjetas de WhatsApp apuntan a esa dirección.
+
+---
+
+## 4. Configurar datos bancarios reales, concepto, efectivo y contador en `/admin`
+
+Por seguridad, el código base ya no incluye números de cuenta ni teléfonos reales. Mientras sigan los datos de ejemplo (`000000000000000000`), el formulario público bloqueará las transferencias hasta que captures los datos reales.
+
+1. Inicia sesión en `/admin` (sobre el dominio oficial publicado).
+2. En el aviso amarillo superior presiona **Configurar ahora** (o ve a la pestaña **Convocatoria**).
+3. Captura y revisa los ajustes oficiales del torneo:
+   - **Banco**, **Beneficiario / Titular de la cuenta** y **CLABE Interbancaria** (18 dígitos sin espacios).
+   - **Concepto de transferencia (leyenda pública)** (máx. 500 caracteres) e **Indicaciones generales de pago**.
+   - **WhatsApp Contacto** (10 dígitos).
+   - **Contador público: Visible / Oculto** (si deseas mostrar u ocultar cifras de lugares/porcentaje en la web pública).
+   - **Pago en efectivo: Activado / Apagado** (apagado por defecto; si lo activas, redacta las **Indicaciones para pago en efectivo**: dónde, a quién y hasta cuándo).
+   - Confirma la fecha del evento (`2026-12-19T16:00:00-06:00`), la fecha límite de inscripción, el costo (`200`) y el cupo máximo (`100`). Las fechas de corte de mayoría de edad y Juvenil se actualizan automáticamente al guardar.
+4. Presiona **Guardar Cambios de Convocatoria**.
 
 ---
 

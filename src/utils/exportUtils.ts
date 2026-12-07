@@ -89,7 +89,7 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   const kpiLine = isAdminExport
-    ? `Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}   |   Pagados: ${summary.totalPagados}   |   Pendientes: ${summary.totalPendientes}   |   Con Recibo: ${summary.totalConRecibo}   |   Juvenil: ${summary.totalJuvenil}   |   Libre: ${summary.totalLibre}   |   Recaudado: $${summary.recaudacionConfirmada.toLocaleString('es-MX')} MXN`
+    ? `Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}   |   Pagados: ${summary.totalPagados}   |   Pendientes: ${summary.totalPendientes}   |   Efectivo: ${summary.totalEfectivo}   |   Transf.: ${summary.totalTransferencia}   |   Juvenil: ${summary.totalJuvenil}   |   Libre: ${summary.totalLibre}   |   Recaudado: $${summary.recaudacionConfirmada.toLocaleString('es-MX')} MXN`
     : `Total Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}   |   Confirmados: ${summary.totalPagados}   |   Pendientes: ${summary.totalPendientes}   |   Juvenil: ${summary.totalJuvenil}   |   Libre: ${summary.totalLibre}   |   Aficionados: ${summary.totalAficionados}   |   Femenil: ${summary.totalFemenil}`;
   doc.text(kpiLine, 18, 45);
 
@@ -101,9 +101,11 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
           'Nombre Completo',
           'Cat.',
           'Edad',
-          'Distinciones',
+          'Academia',
+          'Dist.',
           'WhatsApp',
           'Correo',
+          'Forma',
           'Pago',
           'Recibo (Estado / Link Admin)',
         ],
@@ -133,15 +135,19 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
             .join(', ') || '-';
         return [
           String(index + 1),
-          r.folio,
-          r.nombre,
-          r.categoria,
-          r.edad,
+          String(sanitizeSpreadsheetCell(r.folio)),
+          String(sanitizeSpreadsheetCell(r.nombre)),
+          String(sanitizeSpreadsheetCell(r.categoria)),
+          String(sanitizeSpreadsheetCell(r.edad)),
+          String(sanitizeSpreadsheetCell(r.academia)),
           distinctions,
-          r.whatsapp,
-          r.correo,
-          r.estatusPago,
-          r.reciboEstado === 'Adjunto' ? `Adjunto (${r.reciboLink})` : 'Sin recibo',
+          String(sanitizeSpreadsheetCell(r.whatsapp)),
+          String(sanitizeSpreadsheetCell(r.correo)),
+          String(sanitizeSpreadsheetCell(r.formaPago)),
+          String(sanitizeSpreadsheetCell(r.estatusPago)),
+          r.reciboEstado === 'Adjunto'
+            ? `Adjunto (${r.reciboLink})`
+            : String(sanitizeSpreadsheetCell(r.reciboEstado)),
         ];
       })
     : buildPublicExportRows(options.participants).map((r, index) => {
@@ -167,8 +173,8 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
     body,
     theme: 'grid',
     styles: {
-      fontSize: isAdminExport ? 7.5 : 8.5,
-      cellPadding: 2.5,
+      fontSize: isAdminExport ? 7 : 8.5,
+      cellPadding: 2.2,
       overflow: 'linebreak',
       textColor: [15, 23, 42],
     },
@@ -182,16 +188,18 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
     },
     columnStyles: isAdminExport
       ? {
-          0: { cellWidth: 9, halign: 'center' },
-          1: { cellWidth: 22, fontStyle: 'bold' },
-          2: { cellWidth: 48 },
-          3: { cellWidth: 18 },
-          4: { cellWidth: 15 },
+          0: { cellWidth: 8, halign: 'center' },
+          1: { cellWidth: 20, fontStyle: 'bold' },
+          2: { cellWidth: 36 },
+          3: { cellWidth: 14 },
+          4: { cellWidth: 12 },
           5: { cellWidth: 24 },
-          6: { cellWidth: 23 },
-          7: { cellWidth: 38 },
-          8: { cellWidth: 18 },
-          9: { cellWidth: 54, fontSize: 6.5 },
+          6: { cellWidth: 18 },
+          7: { cellWidth: 21 },
+          8: { cellWidth: 30 },
+          9: { cellWidth: 19 },
+          10: { cellWidth: 18 },
+          11: { cellWidth: 49, fontSize: 6.2 },
         }
       : {
           0: { cellWidth: 10, halign: 'center' },
@@ -244,13 +252,15 @@ export async function exportParticipantsToExcel(options: ExportOptions): Promise
     { header: 'Categoría', key: 'categoria', width: 14 },
     { header: 'Edad', key: 'edad', width: 11 },
     { header: 'Fecha Nacimiento', key: 'fechaNacimiento', width: 16 },
+    { header: 'Academia', key: 'academia', width: 24 },
     { header: 'Mejor Aficionado', key: 'aficionado', width: 16 },
     { header: 'Mejor Femenil', key: 'femenil', width: 15 },
     { header: 'WhatsApp', key: 'whatsapp', width: 15 },
     { header: 'Correo Electrónico', key: 'correo', width: 28 },
+    { header: 'Forma de pago', key: 'formaPago', width: 15 },
     { header: 'Estatus Pago', key: 'estatusPago', width: 14 },
     { header: 'Check-in', key: 'asistencia', width: 12 },
-    { header: 'Recibo Subido', key: 'reciboEstado', width: 14 },
+    { header: 'Recibo Subido', key: 'reciboEstado', width: 16 },
     { header: 'Link Recibo (Solo Admin)', key: 'reciboLink', width: 52 },
     { header: 'Fecha Registro', key: 'fechaRegistro', width: 20 },
   ];
@@ -325,10 +335,12 @@ export async function exportParticipantsToExcel(options: ExportOptions): Promise
           sanitizeSpreadsheetCell(adminRow.categoria),
           sanitizeSpreadsheetCell(adminRow.edad),
           sanitizeSpreadsheetCell(adminRow.fechaNacimiento),
+          sanitizeSpreadsheetCell(adminRow.academia),
           sanitizeSpreadsheetCell(adminRow.aficionado),
           sanitizeSpreadsheetCell(adminRow.femenil),
           sanitizeSpreadsheetCell(adminRow.whatsapp),
           sanitizeSpreadsheetCell(adminRow.correo),
+          sanitizeSpreadsheetCell(adminRow.formaPago),
           sanitizeSpreadsheetCell(adminRow.estatusPago),
           sanitizeSpreadsheetCell(adminRow.asistencia),
           sanitizeSpreadsheetCell(adminRow.reciboEstado),
@@ -437,10 +449,12 @@ export function exportParticipantsToCSV(
         'Categoría',
         'Edad',
         'Fecha Nacimiento',
+        'Academia',
         'Aficionado',
         'Femenil',
         'WhatsApp',
         'Correo Electrónico',
+        'Forma de pago',
         'Estatus Pago',
         'Check-in',
         'Recibo',
@@ -475,10 +489,12 @@ export function exportParticipantsToCSV(
           escapeCsv(r.categoria),
           escapeCsv(r.edad),
           escapeCsv(r.fechaNacimiento),
+          escapeCsv(r.academia),
           escapeCsv(r.aficionado),
           escapeCsv(r.femenil),
           escapeCsv(r.whatsapp),
           escapeCsv(r.correo),
+          escapeCsv(r.formaPago),
           escapeCsv(r.estatusPago),
           escapeCsv(r.asistencia),
           escapeCsv(r.reciboEstado),
@@ -524,12 +540,13 @@ export function exportSwissPairingCSV(participants: Participant[]): void {
     return `"${String(safe).replace(/"/g, '""')}"`;
   };
 
-  const header = ['No', 'Name', 'FED', 'Sex', 'Birthday', 'Category', 'Folio', 'Paid'].join(',');
+  const header = ['No', 'Name', 'FED', 'Club', 'Sex', 'Birthday', 'Category', 'Folio', 'Paid'].join(',');
   const lines = rows.map((r) =>
     [
       escapeCsv(r.num),
       escapeCsv(r.name),
       escapeCsv(r.fed),
+      escapeCsv(r.club),
       escapeCsv(r.sex),
       escapeCsv(r.birthYear),
       escapeCsv(r.category),

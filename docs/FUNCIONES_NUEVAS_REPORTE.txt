@@ -1,0 +1,781 @@
+REPORTE DE IMPLEMENTACIÓN — NUEVAS FUNCIONES «TORNEO DEL PAVO 2026»
+Fecha de generación: 2026-12-06
+Sitio objetivo: https://torneodelpavo2026.clubdongonzalo.workers.dev
+Base Firestore con nombre: ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2
+
+================================================================================
+1. RESUMEN EJECUTIVO
+================================================================================
+Se implementaron las ocho líneas de trabajo solicitadas (A → H) manteniendo intacta
+la seguridad previa: `/participantes`, `/comprobantes`, `/registro_llaves` y
+`/lista_espera` permanecen cerradas a lectura pública y ningún registro público
+puede crearse con `estatusPago: 'pagado'`.
+
+El administrador ahora puede activar o desactivar el contador numérico público,
+habilitar el pago en efectivo (apagado por defecto), personalizar el concepto de
+transferencia y las indicaciones tanto de transferencia como de efectivo, recibir
+registros opcionales con academia/club de ajedrez (privada en el padrón),
+confirmar pagos en efectivo, y generar constancias PDF locales en el navegador
+(individuales o en lote múltiple) listas para compartirse por WhatsApp de forma
+semiautomática. Todas las validaciones de compilación, TypeScript, ESLint,
+pruebas unitarias (32/32), configuración Wrangler y build de producción pasaron en
+verde; las reglas del emulador (V35–V38) quedaron implementadas pero sin
+ejecutar en este entorno por falta de Java 21.
+
+================================================================================
+2. TABLA DE CUMPLIMIENTO POR PUNTO (A → H)
+================================================================================
+Estados permitidos:
+- corregido y verificado: código/documentación aplicada y validada en pruebas/build locales.
+- corregido sin verificar: código/reglas/pruebas escritas, pero su ejecución completa depende de entorno externo (Java 21 / navegador real / producción).
+- pendiente manual: acción que debe realizar el organizador en consola o panel.
+- descartado: no aplica o no requerido.
+
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| Punto | Archivos creados / modificados                                            | Estado                 | Motivo / Alcance verificado                                                                       |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| A     | src/types/tournament.ts                                                   | corregido y verificado | Nuevos campos en TournamentConfig y DEFAULT_CONFIG (mostrarContadorPublico=true,                  |
+|       | src/utils/tournamentUtils.ts                                              |                        | permitirPagoEfectivo=false, conceptoTransferencia<=60, indicacionesEfectivo<=500,                 |
+|       | src/components/admin/AdminContentTab.tsx                                  |                        | indicacionesPago<=1000). Combinación segura con defaults en lectura y preservación al restaurar.  |
+|       | firebase-blueprint.json                                                   |                        | Validado por tsc, lint, build y prueba unitaria #29.                                              |
+|       | scripts/seed-emulator.mjs                                                 |                        |                                                                                                   |
+|       | firestore.rules                                                           | corregido sin verificar| isValidConfig actualizado; sintaxis ESLint verificada (0 errores), ejecución emulador sin Java 21.|
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| B     | src/utils/tournamentUtils.ts (shouldShowPublicCounter)                    | corregido y verificado | Oculta conteos numéricos, lugares restantes y porcentajes en Navbar, Hero, InfoSection,           |
+|       | src/components/Navbar.tsx, src/components/Hero.tsx                        |                        | RegistrationForm y ParticipantsPage cuando mostrarContadorPublico=false. Lógica interna de cupo    |
+|       | src/components/InfoSection.tsx, src/components/RegistrationForm.tsx       |                        | y estadísticas del panel admin permanecen activas. Limitación documentada en UI admin y SECURITY. |
+|       | src/components/ParticipantsPage.tsx, src/App.tsx                          |                        |                                                                                                   |
+|       | src/components/admin/AdminContentTab.tsx, SECURITY.md                     |                        |                                                                                                   |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| C     | src/types/tournament.ts, src/utils/tournamentUtils.ts                     | corregido y verificado | Selector de forma de pago en formulario cuando permitirPagoEfectivo=true; desactiva/oculta recibo |
+|       | src/hooks/useRegistrationForm.ts, src/components/RegistrationForm.tsx     |                        | y agrega efectivoRecibidoPor opcional. Batch atómico de 4 documentos (sin /comprobantes).        |
+|       | src/services/tournamentService.ts                                         |                        | Admin muestra método, filtro "Efectivo pendiente", confirmación "Confirmar pago en efectivo" y    |
+|       | src/components/admin/AdminParticipantsTab.tsx                             |                        | columna en exportaciones. Validado por prueba unitaria #30 y build.                               |
+|       | src/components/admin/AdminParticipantModals.tsx, src/utils/exportUtils.ts |                        |                                                                                                   |
+|       | firestore.rules                                                           | corregido sin verificar| Ramas excluyentes isTransferPublicCreate / isCashPublicCreate y bloqueo de comprobante en         |
+|       |                                                                           |                        | efectivo. Reglas lint ok; pruebas V36–V37 sin correr por falta de Java 21.                        |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| D     | src/components/RegistrationForm.tsx                                       | corregido y verificado | Recuadro destacado con conceptoTransferencia dinámico desde config y botón Copiar con fallback    |
+|       | src/components/RegistrationSuccessModal.tsx                               |                        | copyTextSafely en RegistrationForm, SuccessModal, InfoSection y FaqSection. Se oculta al elegir   |
+|       | src/components/InfoSection.tsx, src/components/FaqSection.tsx             |                        | efectivo y en estado pendiente de datos bancarios.                                                |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| E     | src/utils/constanciaUtils.ts (NUEVO)                                      | corregido y verificado | Generación PDF local (jsPDF diferido, solo texto y formas, sanitización WinAnsi, 3 estados,       |
+|       | src/components/RegistrationSuccessModal.tsx                               |                        | constancia-<FOLIO>.pdf). Descarga y compartir semiautomático + lote en Admin con progreso por     |
+|       | src/components/admin/AdminParticipantModals.tsx (AdminConstanciaModal)    |                        | lotes (chunked) y auditoría constanciaEnviadaEn/Por. Validado en prueba unitaria #31.             |
+|       | src/components/admin/AdminParticipantsTab.tsx                             |                        | Envío real por app de WhatsApp y navigator.canShare({ files }) requiere prueba en móvil físico.   |
+|       | src/services/tournamentService.ts (markConstanciaSent)                    |                        |                                                                                                   |
+|       | firestore.rules                                                           | corregido sin verificar| Bloqueo público de constanciaEnviadaEn/Por en hasNoAdminAuditFields. Sintaxis ok, falta emulador. |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| F     | docs/GUIA-ADMIN.md                                                        | corregido y verificado | Documentación actualizada en español claro: guía paso a paso admin, riesgos/mitigaciones/límites  |
+|       | SECURITY.md, security_spec.md                                             |                        | en SECURITY.md y security_spec.md, prueba de humo #10 y orden estricto de despliegue en           |
+|       | docs/PRUEBA-DE-HUMO.md, docs/PASOS-MANUALES.md                            |                        | PASOS-MANUALES.md (1. Reglas Firestore -> 2. Worker -> 3. Ajustes en /admin).                     |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| G     | src/utils/tournamentUtils.test.ts                                         | corregido y verificado | Nuevas pruebas unitarias #29–#32 pasando (32/32 OK). Workflow CI actualizado a etiqueta V1–V38 y  |
+|       | tests/e2e/app.spec.ts, .github/workflows/ci.yml                           |                        | aserciones E2E actualizadas para el nuevo concepto por defecto.                                   |
+|       | tests/rules/firestore.rules.test.ts                                       | corregido sin verificar| Casos V35–V38 añadidos para config, efectivo, auditoría constancia y academia. Requiere Java 21   |
+|       |                                                                           |                        | (o Docker / GitHub Actions CI) para ejecutarse contra el emulador de Firestore.                   |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| H     | src/constants/tournament.ts (PRIVACY_NOTICE_VERSION = '2026-12-v2')       | corregido y verificado | Campo opcional academia (2–80 chars, filtro compartido cleanAcademia/validateAcademia, borrador   |
+|       | src/types/tournament.ts, src/utils/tournamentUtils.ts                     |                        | de sesión, copia en espera y conversión a inscrito, omitida si vacía y fuera del padrón público). |
+|       | src/hooks/useRegistrationForm.ts, src/components/RegistrationForm.tsx     |                        | Columna, edición, filtro agrupado insensible a acentos/mayúsculas, neutralización de fórmulas (=) |
+|       | src/components/PrivacyNoticeModal.tsx                                     |                        | en Excel/PDF/Suizo, línea en PDF de constancia y aviso de privacidad v2026-12-v2. Test unit #32.  |
+|       | src/components/admin/AdminParticipantsTab.tsx, AdminParticipantModals.tsx |                        |                                                                                                   |
+|       | src/utils/exportUtils.ts                                                  |                        |                                                                                                   |
+|       | firestore.rules                                                           | corregido sin verificar| Función isValidAcademia en participante y lista de espera; prohibida en participantes_publicos.   |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+| Ops   | Despliegue de firestore.rules, Worker y ajustes reales en /admin          | pendiente manual       | El organizador debe publicar primero reglas (base ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2),|
+|       |                                                                           |                        | luego desplegar el sitio en Cloudflare Workers y configurar sus datos/interruptores en /admin.    |
++-------+---------------------------------------------------------------------------+------------------------+---------------------------------------------------------------------------------------------------+
+
+================================================================================
+3. FIRESTORE.RULES COMPLETO Y LISTA DE REGLAS NUEVAS
+================================================================================
+
+3.1 Lista de reglas y funciones nuevas o actualizadas en firestore.rules:
+- hasNoAdminAuditFields(data): ahora prohíbe al público escribir `constanciaEnviadaEn` y `constanciaEnviadaPor`.
+- isValidEfectivoRecibidoPor(val): valida texto recortado de 1 a 80 caracteres (`\p{L} .'-`, al menos una letra).
+- isValidAcademia(val): valida texto recortado de 2 a 80 caracteres (`\p{L}0-9 .,'&()/-`, al menos una letra o dígito).
+- isValidParticipant(data, isCreate): añade `metodoPago`, `efectivoRecibidoPor`, `academia`, `constanciaEnviadaEn` y `constanciaEnviadaPor` a `hasOnly` con validaciones estrictas de tipo, longitud y caracteres; mantiene compatibilidad al editar registros antiguos que no tengan `metodoPago` o `academia`.
+- isTransferPublicCreate(data, participanteId): exige transferencia (`metodoPago` ausente o `'transferencia'`), prohíbe `efectivoRecibidoPor`, exige `tieneRecibo == true` y comprobante 1:1 en `/comprobantes`.
+- isCashPublicCreate(data, cfg): exige `metodoPago == 'efectivo'`, `cfg.data.permitirPagoEfectivo == true`, `tieneRecibo == false` y ausencia de `reciboId` y `reciboNombreArchivo`.
+- validatePublicParticipantCreateWithConfig(data, participanteId, cfg): exige `estatusPago == 'pendiente'` y aplica exclusivamente `isTransferPublicCreate(...) || isCashPublicCreate(...)`.
+- isValidWaitlistEntry(data, isCreate): añade `academia` opcional validada con `isValidAcademia`.
+- isValidConfig(data): añade `conceptoTransferencia` (string <= 60), `mostrarContadorPublico` (bool), `permitirPagoEfectivo` (bool), `indicacionesEfectivo` (string <= 500) e `indicacionesPago` (string <= 1000).
+- /comprobantes/{comprobanteId}: en `create` público exige además que el participante vinculado en `getAfter(...)` tenga `tieneRecibo == true` y no tenga `metodoPago == 'efectivo'`.
+- /participantes_publicos/{participanteId}: conserva su lista `hasOnly` cerrada (sin `academia` ni `metodoPago`).
+
+3.2 Archivo firestore.rules completo:
+--------------------------------------------------------------------------------
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Denegar todo por defecto
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\.@\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Administrador por documento en /admins, /admins_by_email o propietario verificado; exige email_verified == true
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email is string && (
+            exists(/databases/$(database)/documents/admins_by_email/$(request.auth.token.email.lower())) ||
+            request.auth.token.email.lower() == 'emilianocarrillopaez@gmail.com'
+          )
+        )
+      );
+    }
+
+    function getConfig() {
+      return get(/databases/$(database)/documents/configuracion/general);
+    }
+
+    function isRegistrationOpenForConfig(cfg) {
+      return cfg != null
+        && cfg.data.inscripcionesAbiertas == true
+        && (
+          !('fechaLimiteTimestamp' in cfg.data) ||
+          (
+            cfg.data.fechaLimiteTimestamp is timestamp &&
+            request.time <= cfg.data.fechaLimiteTimestamp
+          )
+        );
+    }
+
+    function isRegistrationOpen() {
+      return isRegistrationOpenForConfig(getConfig());
+    }
+
+    function getMajorityCutoff(cfg) {
+      return (cfg != null
+        && 'fechaCorteMayoriaEdad' in cfg.data
+        && cfg.data.fechaCorteMayoriaEdad is string
+        && cfg.data.fechaCorteMayoriaEdad.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        ? cfg.data.fechaCorteMayoriaEdad
+        : '2008-12-19';
+    }
+
+    function getJuvenilCutoff(cfg) {
+      return (cfg != null
+        && 'fechaCorteJuvenil' in cfg.data
+        && cfg.data.fechaCorteJuvenil is string
+        && cfg.data.fechaCorteJuvenil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        ? cfg.data.fechaCorteJuvenil
+        : '2007-12-19';
+    }
+
+    function hasMinorConsentForConfig(data, cfg) {
+      return !(data.fechaNacimiento > getMajorityCutoff(cfg)) || (
+        'consentimientoTutor' in data && data.consentimientoTutor == true &&
+        'nombreTutor' in data && data.nombreTutor is string &&
+        data.nombreTutor.trim().size() >= 3 && data.nombreTutor.size() <= 150
+      );
+    }
+
+    function isCategoryCoherentWithAge(data, cfg) {
+      return data.categoria != 'Juvenil' || data.fechaNacimiento > getJuvenilCutoff(cfg);
+    }
+
+    function hasNoAdminAuditFields(data) {
+      return !('pagadoPor' in data)
+        && !('pagadoEn' in data)
+        && !('constanciaEnviadaEn' in data)
+        && !('constanciaEnviadaPor' in data)
+        && !('historial' in data)
+        && !('asistencia' in data)
+        && !('asistenciaEn' in data)
+        && !('eliminado' in data)
+        && !('eliminadoEn' in data)
+        && !('eliminadoPor' in data);
+    }
+
+    function isValidEfectivoRecibidoPor(val) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= 80
+        && val.trim() == val
+        && val.matches("^[\\p{L} .'-]{1,80}$")
+        && val.matches(".*[\\p{L}].*");
+    }
+
+    function isValidAcademia(val) {
+      return val is string
+        && val.size() >= 2
+        && val.size() <= 80
+        && val.trim() == val
+        && val.matches("^[\\p{L}0-9 .,'&()/-]{2,80}$")
+        && val.matches(".*[\\p{L}0-9].*");
+    }
+
+    function isValidParticipant(data, isCreate) {
+      return data.keys().hasOnly([
+          'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
+          'estatusPago', 'fechaRegistro', 'folio', 'esFemenil', 'esAficionado',
+          'metodoPago', 'efectivoRecibidoPor', 'academia',
+          'tieneRecibo', 'reciboId', 'reciboNombreArchivo', 'notas', 'website',
+          'aceptoAviso', 'aceptoAvisoVersion', 'consentimientoTutor', 'nombreTutor',
+          'fechaConsentimiento', 'pagadoPor', 'pagadoEn',
+          'constanciaEnviadaEn', 'constanciaEnviadaPor',
+          'historial', 'asistencia', 'asistenciaEn',
+          'eliminado', 'eliminadoEn', 'eliminadoPor'
+        ])
+        && data.keys().hasAll(
+          isCreate
+            ? [
+                'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
+                'estatusPago', 'fechaRegistro', 'folio', 'esFemenil', 'esAficionado'
+              ]
+            : [
+                'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
+                'estatusPago', 'fechaRegistro', 'folio'
+              ]
+        )
+        && data.nombre is string && data.nombre.size() >= 3 && data.nombre.size() <= 150 && data.nombre.trim() == data.nombre
+        && (!isCreate || data.nombre.matches("^[\\p{L}][\\p{L} .'-]{1,148}[\\p{L}.]$"))
+        && data.fechaNacimiento is string && data.fechaNacimiento.matches('^(19[2-9][0-9]|20[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && data.whatsapp is string && (
+          isCreate
+            ? data.whatsapp.matches('^[0-9]{10}$')
+            : data.whatsapp.matches('^[0-9+\\-\\s()]{7,20}$')
+        )
+        && data.correo is string && data.correo.size() >= 5 && data.correo.size() <= 100
+        && (!isCreate || data.correo == data.correo.lower())
+        && data.correo.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && (
+          isCreate
+            ? data.categoria in ['Juvenil', 'Libre']
+            : data.categoria in [
+                'Juvenil', 'Libre', 'Libre - Aficionados', 'Libre - Rankeado',
+                'Niños', 'Aficionados', 'Rankeado'
+              ]
+        )
+        && data.estatusPago in ['pendiente', 'pagado']
+        && data.fechaRegistro is string && data.fechaRegistro.size() >= 10 && data.fechaRegistro.size() <= 60
+        && data.folio is string && (
+          isCreate
+            ? data.folio.matches('^PAVO-[A-HJ-NP-Z2-9]{6}$')
+            : data.folio.matches('^(PAVO-[A-Z0-9]{4,10}|[A-Z0-9\\-]{4,20})$')
+        )
+        && (!('esFemenil' in data) || data.esFemenil is bool)
+        && (!('esAficionado' in data) || data.esAficionado is bool)
+        && (!('metodoPago' in data) || data.metodoPago in ['transferencia', 'efectivo'])
+        && (!('efectivoRecibidoPor' in data) || isValidEfectivoRecibidoPor(data.efectivoRecibidoPor))
+        && (!('academia' in data) || isValidAcademia(data.academia))
+        && (!isCreate || (
+          'aceptoAviso' in data && data.aceptoAviso == true &&
+          'fechaConsentimiento' in data && data.fechaConsentimiento is string &&
+          data.fechaConsentimiento.size() >= 10 && data.fechaConsentimiento.size() <= 60
+        ))
+        && (!('aceptoAviso' in data) || data.aceptoAviso is bool)
+        && (!('fechaConsentimiento' in data) || (data.fechaConsentimiento is string && data.fechaConsentimiento.size() <= 60))
+        && (!('aceptoAvisoVersion' in data) || (data.aceptoAvisoVersion is string && data.aceptoAvisoVersion.size() <= 30))
+        && (!('consentimientoTutor' in data) || data.consentimientoTutor is bool)
+        && (!('nombreTutor' in data) || (data.nombreTutor is string && data.nombreTutor.size() <= 150))
+        && (!('tieneRecibo' in data) || data.tieneRecibo is bool)
+        && (!('reciboId' in data) || (data.reciboId is string && isValidId(data.reciboId)))
+        && (!('reciboNombreArchivo' in data) || (data.reciboNombreArchivo is string && data.reciboNombreArchivo.size() <= 180))
+        && (!('tieneRecibo' in data) || data.tieneRecibo == true || (!('reciboId' in data) && !('reciboNombreArchivo' in data)))
+        && (!('notas' in data) || (data.notas is string && data.notas.size() <= 500))
+        && (!('website' in data) || data.website == '')
+        && (!('pagadoPor' in data) || (data.pagadoPor is string && data.pagadoPor.size() <= 120))
+        && (!('pagadoEn' in data) || (data.pagadoEn is string && data.pagadoEn.size() <= 60))
+        && (!('constanciaEnviadaEn' in data) || (data.constanciaEnviadaEn is string && data.constanciaEnviadaEn.size() <= 60))
+        && (!('constanciaEnviadaPor' in data) || (data.constanciaEnviadaPor is string && data.constanciaEnviadaPor.size() <= 120))
+        && (!('historial' in data) || (data.historial is list && data.historial.size() <= 50))
+        && (!('asistencia' in data) || data.asistencia is bool)
+        && (!('asistenciaEn' in data) || (data.asistenciaEn is string && data.asistenciaEn.size() <= 60))
+        && (!('eliminado' in data) || data.eliminado is bool)
+        && (!('eliminadoEn' in data) || (data.eliminadoEn is string && data.eliminadoEn.size() <= 60))
+        && (!('eliminadoPor' in data) || (data.eliminadoPor is string && data.eliminadoPor.size() <= 120));
+    }
+
+    function isTransferPublicCreate(data, participanteId) {
+      return (!('metodoPago' in data) || data.metodoPago == 'transferencia')
+        && !('efectivoRecibidoPor' in data)
+        && data.tieneRecibo == true
+        && 'reciboId' in data
+        && !exists(/databases/$(database)/documents/comprobantes/$(data.reciboId))
+        && existsAfter(/databases/$(database)/documents/comprobantes/$(data.reciboId))
+        && getAfter(/databases/$(database)/documents/comprobantes/$(data.reciboId)).data.participantId == participanteId;
+    }
+
+    function isCashPublicCreate(data, cfg) {
+      return ('metodoPago' in data && data.metodoPago == 'efectivo')
+        && cfg != null
+        && ('permitirPagoEfectivo' in cfg.data && cfg.data.permitirPagoEfectivo == true)
+        && ('tieneRecibo' in data && data.tieneRecibo == false)
+        && !('reciboId' in data)
+        && !('reciboNombreArchivo' in data);
+    }
+
+    function validatePublicParticipantCreateWithConfig(data, participanteId, cfg) {
+      return isRegistrationOpenForConfig(cfg)
+        && data.estatusPago == 'pendiente'
+        && (
+          isTransferPublicCreate(data, participanteId)
+          || isCashPublicCreate(data, cfg)
+        )
+        && existsAfter(/databases/$(database)/documents/participantes_publicos/$(participanteId))
+        && (!('notas' in data) || data.notas == '')
+        && hasNoAdminAuditFields(data)
+        && hasMinorConsentForConfig(data, cfg)
+        && isCategoryCoherentWithAge(data, cfg);
+    }
+
+    function isValidPublicParticipant(data, allowAdminDigits) {
+      return data.keys().hasOnly([
+          'folio', 'nombre', 'categoria', 'esAficionado', 'esFemenil',
+          'estatusPago', 'rangoEdad', 'edad', 'fechaRegistro'
+        ])
+        && data.keys().hasAll([
+          'folio', 'nombre', 'categoria', 'esAficionado', 'esFemenil',
+          'estatusPago', 'fechaRegistro'
+        ])
+        && data.folio is string && (
+          allowAdminDigits
+            ? data.folio.matches('^(PAVO-[A-Z0-9]{4,10}|[A-Z0-9\\-]{4,20})$')
+            : data.folio.matches('^PAVO-[A-Z0-9]{4,10}$')
+        )
+        && data.nombre is string && data.nombre.size() >= 3 && data.nombre.size() <= 150 && data.nombre.trim() == data.nombre
+        && (
+          allowAdminDigits
+            ? data.nombre.matches("^[\\p{L}0-9][\\p{L}0-9 .'-]{1,148}[\\p{L}0-9.]$")
+            : data.nombre.matches("^[\\p{L}][\\p{L} .'-]{1,148}[\\p{L}.]$")
+        )
+        && data.categoria in ['Juvenil', 'Libre']
+        && data.esAficionado is bool
+        && data.esFemenil is bool
+        && data.estatusPago in ['pendiente', 'pagado']
+        && data.fechaRegistro is string && data.fechaRegistro.size() >= 10 && data.fechaRegistro.size() <= 60
+        && (!('rangoEdad' in data) || (data.rangoEdad is string && data.rangoEdad.size() <= 40))
+        && (!('edad' in data) || (
+          allowAdminDigits
+            ? (data.edad is number && data.edad >= 3 && data.edad <= 110)
+            : (data.edad is number && data.edad >= 18 && data.edad <= 110)
+        ));
+    }
+
+    function validatePublicRosterMatch(pubData, privAfter, cfg) {
+      return pubData.estatusPago == 'pendiente'
+        && pubData.folio == privAfter.data.folio
+        && pubData.categoria == privAfter.data.categoria
+        && pubData.esAficionado == privAfter.data.esAficionado
+        && pubData.esFemenil == privAfter.data.esFemenil
+        && pubData.estatusPago == privAfter.data.estatusPago
+        && pubData.fechaRegistro == privAfter.data.fechaRegistro
+        && pubData.nombre.split(' ')[0] == privAfter.data.nombre.split(' ')[0]
+        && (!(privAfter.data.fechaNacimiento > getMajorityCutoff(cfg)) || !('edad' in pubData));
+    }
+
+    function isValidWaitlistEntry(data, isCreate) {
+      return data.keys().hasOnly([
+          'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
+          'esFemenil', 'esAficionado', 'academia', 'estatus', 'fechaRegistro', 'folio',
+          'aceptoAviso', 'aceptoAvisoVersion', 'consentimientoTutor', 'nombreTutor',
+          'fechaConsentimiento', 'notas', 'website'
+        ])
+        && data.keys().hasAll([
+          'nombre', 'fechaNacimiento', 'whatsapp', 'correo', 'categoria',
+          'estatus', 'fechaRegistro', 'folio'
+        ])
+        && data.nombre is string && data.nombre.size() >= 3 && data.nombre.size() <= 150 && data.nombre.trim() == data.nombre
+        && (!isCreate || data.nombre.matches("^[\\p{L}][\\p{L} .'-]{1,148}[\\p{L}.]$"))
+        && data.fechaNacimiento is string && data.fechaNacimiento.matches('^(19[2-9][0-9]|20[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && data.whatsapp is string && data.whatsapp.matches('^[0-9]{10}$')
+        && data.correo is string && data.correo.size() >= 5 && data.correo.size() <= 100 && data.correo == data.correo.lower() && data.correo.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.categoria in ['Juvenil', 'Libre']
+        && data.estatus in ['en_espera', 'contactado', 'convertido']
+        && data.fechaRegistro is string && data.fechaRegistro.size() >= 10 && data.fechaRegistro.size() <= 60
+        && data.folio is string && data.folio.matches('^ESPERA-[A-Z0-9]{4,10}$')
+        && (!('esFemenil' in data) || data.esFemenil is bool)
+        && (!('esAficionado' in data) || data.esAficionado is bool)
+        && (!('academia' in data) || isValidAcademia(data.academia))
+        && (!isCreate || (
+          'aceptoAviso' in data && data.aceptoAviso == true &&
+          'fechaConsentimiento' in data && data.fechaConsentimiento is string &&
+          data.fechaConsentimiento.size() >= 10 && data.fechaConsentimiento.size() <= 60
+        ))
+        && (!('aceptoAviso' in data) || data.aceptoAviso is bool)
+        && (!('fechaConsentimiento' in data) || (data.fechaConsentimiento is string && data.fechaConsentimiento.size() <= 60))
+        && (!('aceptoAvisoVersion' in data) || (data.aceptoAvisoVersion is string && data.aceptoAvisoVersion.size() <= 30))
+        && (!('consentimientoTutor' in data) || data.consentimientoTutor is bool)
+        && (!('nombreTutor' in data) || (data.nombreTutor is string && data.nombreTutor.size() <= 150))
+        && (!('notas' in data) || (data.notas is string && data.notas.size() <= 500))
+        && (!('website' in data) || data.website == '');
+    }
+
+    function validatePublicWaitlistCreate(data, cfg) {
+      return isRegistrationOpenForConfig(cfg)
+        && (!('habilitarListaEspera' in cfg.data) || cfg.data.habilitarListaEspera == true)
+        && data.estatus == 'en_espera'
+        && (!('notas' in data) || data.notas == '')
+        && hasMinorConsentForConfig(data, cfg)
+        && isCategoryCoherentWithAge(data, cfg);
+    }
+
+    function isValidComprobante(data) {
+      return data.keys().hasOnly([
+          'participantId', 'folio', 'participantNombre', 'fileName',
+          'mimeType', 'fileSize', 'imageDataUrl', 'uploadedAt'
+        ])
+        && data.keys().hasAll([
+          'participantId', 'folio', 'participantNombre', 'fileName',
+          'mimeType', 'fileSize', 'imageDataUrl', 'uploadedAt'
+        ])
+        && isValidId(data.participantId)
+        && data.folio is string && data.folio.size() >= 3 && data.folio.size() <= 30
+        && data.participantNombre is string && data.participantNombre.size() >= 3 && data.participantNombre.size() <= 150
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 && !data.fileName.matches('.*[/\\\\].*')
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+        && data.fileSize is number && data.fileSize >= 1 && data.fileSize <= 950000
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 30 && data.imageDataUrl.size() <= 950000
+        && (
+          (data.mimeType == 'image/jpeg' && data.imageDataUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')) ||
+          (data.mimeType == 'image/png' && data.imageDataUrl.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')) ||
+          (data.mimeType == 'image/webp' && data.imageDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/=]+$')) ||
+          (data.mimeType == 'application/pdf' && data.imageDataUrl.matches('^data:application/pdf;base64,[A-Za-z0-9+/=]+$'))
+        )
+        && data.uploadedAt is string && data.uploadedAt.size() <= 60;
+    }
+
+    function isValidConfig(data) {
+      return data.keys().hasOnly([
+          'titulo', 'edicion', 'slogan', 'club', 'fecha', 'fechaIso', 'hora',
+          'lugar', 'referencia', 'mapaUrl', 'costo', 'cupoMaximo', 'totalInscritos',
+          'fechaLimite', 'fechaLimiteIso', 'fechaLimiteTimestamp', 'fechaCorteMayoriaEdad',
+          'fechaCorteJuvenil', 'habilitarListaEspera', 'politicaDevolucionTexto',
+          'inscripcionesAbiertas', 'clabe', 'banco', 'titular', 'whatsappContacto',
+          'bolsaPremios', 'primerLugarEfectivo', 'presidente', 'vicepresidente',
+          'premiacionTexto', 'sistemaCompetenciaTexto', 'transitoriosTexto', 'indicacionesPago',
+          'conceptoTransferencia', 'mostrarContadorPublico', 'permitirPagoEfectivo',
+          'indicacionesEfectivo'
+        ])
+        && data.keys().hasAll(['titulo', 'fecha', 'costo', 'cupoMaximo', 'inscripcionesAbiertas'])
+        && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 150
+        && data.fecha is string && data.fecha.size() >= 3 && data.fecha.size() <= 100
+        && data.costo is number && data.costo >= 0 && data.costo <= 100000
+        && data.cupoMaximo is number && data.cupoMaximo >= 1 && data.cupoMaximo <= 5000
+        && data.inscripcionesAbiertas is bool
+        && (!('totalInscritos' in data) || (data.totalInscritos is number && data.totalInscritos >= 0))
+        && (!('mapaUrl' in data) || data.mapaUrl == '' || data.mapaUrl == '#' || data.mapaUrl.matches('^https://[^\\s]+$'))
+        && (!('fechaLimiteTimestamp' in data) || data.fechaLimiteTimestamp is timestamp)
+        && (!('fechaLimiteIso' in data) || (data.fechaLimiteIso is string && data.fechaLimiteIso.size() <= 60))
+        && (!('fechaCorteMayoriaEdad' in data) || (data.fechaCorteMayoriaEdad is string && data.fechaCorteMayoriaEdad.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('fechaCorteJuvenil' in data) || (data.fechaCorteJuvenil is string && data.fechaCorteJuvenil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('habilitarListaEspera' in data) || data.habilitarListaEspera is bool)
+        && (!('politicaDevolucionTexto' in data) || (data.politicaDevolucionTexto is string && data.politicaDevolucionTexto.size() <= 2000))
+        && (!('whatsappContacto' in data) || (data.whatsappContacto is string && data.whatsappContacto.size() <= 20))
+        && (!('clabe' in data) || (data.clabe is string && data.clabe.size() <= 30))
+        && (!('indicacionesPago' in data) || (data.indicacionesPago is string && data.indicacionesPago.size() <= 1000))
+        && (!('conceptoTransferencia' in data) || (data.conceptoTransferencia is string && data.conceptoTransferencia.size() <= 60))
+        && (!('mostrarContadorPublico' in data) || data.mostrarContadorPublico is bool)
+        && (!('permitirPagoEfectivo' in data) || data.permitirPagoEfectivo is bool)
+        && (!('indicacionesEfectivo' in data) || (data.indicacionesEfectivo is string && data.indicacionesEfectivo.size() <= 500));
+    }
+
+    function isValidSponsor(data) {
+      return data.keys().hasOnly(['nombre', 'logo', 'enlace', 'activo', 'orden', 'categoriaSponsor'])
+        && data.keys().hasAll(['nombre', 'logo', 'activo'])
+        && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 100
+        && data.activo is bool
+        && data.logo is string && data.logo.size() <= 950000
+        && (
+          data.logo == '' ||
+          data.logo.matches('^https://[^\\s]+$') ||
+          data.logo.matches('^data:image/(jpeg|png|webp|svg\\+xml)(;base64,|;charset=UTF-8,).*$')
+        )
+        && (!('enlace' in data) || data.enlace == '' || data.enlace == '#' || data.enlace.matches('^https://[^\\s]+$'))
+        && (!('orden' in data) || data.orden is number)
+        && (!('categoriaSponsor' in data) || (data.categoriaSponsor is string && data.categoriaSponsor.size() <= 120));
+    }
+
+    function isValidAdminMember(data) {
+      return data.keys().hasOnly(['email', 'nombre', 'rol', 'agregadoEn'])
+        && data.keys().hasAll(['email', 'nombre', 'rol'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120 && data.email == data.email.lower() && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.nombre is string && data.nombre.size() >= 2 && data.nombre.size() <= 120
+        && data.rol is string && data.rol.size() >= 2 && data.rol.size() <= 80
+        && (!('agregadoEn' in data) || (data.agregadoEn is string && data.agregadoEn.size() <= 60));
+    }
+
+    // Colección privada de participantes (PII: correo, WhatsApp, nacimiento, reciboId, tutor)
+    match /participantes/{participanteId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidId(participanteId)
+        && isValidParticipant(request.resource.data, true)
+        && (
+          isAdmin()
+          || validatePublicParticipantCreateWithConfig(request.resource.data, participanteId, getConfig())
+        );
+
+      allow update: if isAdmin()
+        && isValidId(participanteId)
+        && isValidParticipant(request.resource.data, false);
+
+      allow delete: if isAdmin() && isValidId(participanteId);
+    }
+
+    // Colección pública sanitizada para el padrón (cero datos de contacto, nacimiento, tutor ni recibos)
+    match /participantes_publicos/{participanteId} {
+      allow read: if true;
+
+      allow create: if isValidId(participanteId)
+        && existsAfter(/databases/$(database)/documents/participantes/$(participanteId))
+        && (
+          (isAdmin() && isValidPublicParticipant(request.resource.data, true))
+          || (
+            isValidPublicParticipant(request.resource.data, false)
+            && validatePublicRosterMatch(
+              request.resource.data,
+              getAfter(/databases/$(database)/documents/participantes/$(participanteId)),
+              getConfig()
+            )
+          )
+        );
+
+      allow update: if isAdmin()
+        && isValidId(participanteId)
+        && isValidPublicParticipant(request.resource.data, true);
+
+      allow delete: if isAdmin() && isValidId(participanteId);
+    }
+
+    // Lista de espera cuando el cupo esté agotado (solo lectura admin; escritura protegida por reglas)
+    match /lista_espera/{esperaId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidWaitlistEntry(request.resource.data, true)
+        && (
+          (isAdmin() && isValidId(esperaId))
+          || (
+            esperaId is string
+            && esperaId.matches('^[a-f0-9]{64}$')
+            && validatePublicWaitlistCreate(request.resource.data, getConfig())
+          )
+        );
+
+      allow update: if isAdmin()
+        && isValidId(esperaId)
+        && isValidWaitlistEntry(request.resource.data, false);
+
+      allow delete: if isAdmin() && isValidId(esperaId);
+    }
+
+    // Llaves deterministas SHA-256 para evitar duplicados sin permitir enumeración
+    match /registro_llaves/{hashId} {
+      allow get, list, update: if false;
+
+      allow create: if hashId is string
+        && hashId.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasOnly(['tipo', 'participantId', 'createdAt'])
+        && request.resource.data.keys().hasAll(['tipo', 'participantId', 'createdAt'])
+        && request.resource.data.tipo in ['email', 'whatsapp']
+        && isValidId(request.resource.data.participantId)
+        && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 60
+        && (
+          isAdmin()
+          || (
+            isRegistrationOpen()
+            && !exists(/databases/$(database)/documents/participantes/$(request.resource.data.participantId))
+            && existsAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId))
+          )
+        );
+
+      allow delete: if isAdmin() && hashId is string && hashId.matches('^[a-f0-9]{64}$');
+    }
+
+    // Bóveda privada de comprobantes (solo admin lee, actualiza o borra)
+    match /comprobantes/{comprobanteId} {
+      allow read: if isAdmin();
+
+      allow create: if isValidId(comprobanteId)
+        && isValidComprobante(request.resource.data)
+        && (
+          isAdmin()
+          || (
+            isRegistrationOpen()
+            && !exists(/databases/$(database)/documents/participantes/$(request.resource.data.participantId))
+            && existsAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId))
+            && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.reciboId == comprobanteId
+            && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.folio == request.resource.data.folio
+            && getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.tieneRecibo == true
+            && (!('metodoPago' in getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data)
+              || getAfter(/databases/$(database)/documents/participantes/$(request.resource.data.participantId)).data.metodoPago == 'transferencia')
+          )
+        );
+
+      allow update: if isAdmin()
+        && isValidId(comprobanteId)
+        && isValidComprobante(request.resource.data);
+
+      allow delete: if isAdmin() && isValidId(comprobanteId);
+    }
+
+    // Configuración del torneo (Opción A: sin escritura pública a totalInscritos)
+    match /configuracion/{configId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(configId) && isValidConfig(request.resource.data);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // Patrocinadores
+    match /patrocinadores/{patrocinadorId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(patrocinadorId) && isValidSponsor(request.resource.data);
+      allow delete: if isAdmin() && isValidId(patrocinadorId);
+    }
+
+    // Administradores por UID y por correo normalizado
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(adminId) && isValidAdminMember(request.resource.data);
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /admins_by_email/{emailId} {
+      allow get: if isVerifiedUser() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == emailId) ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create, update: if isAdmin()
+        && isValidId(emailId)
+        && emailId == emailId.lower()
+        && isValidAdminMember(request.resource.data)
+        && request.resource.data.email == emailId;
+      allow delete: if isAdmin() && isValidId(emailId);
+    }
+
+    // Documento único de comprobación de conectividad
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+  }
+}
+--------------------------------------------------------------------------------
+
+================================================================================
+4. SALIDA REAL DE COMANDOS EJECUTADOS
+================================================================================
+
+4.1 bun run lint:rules (EXIT 0)
+$ eslint firestore.rules
+/app/applet/firestore.rules
+  427:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  523:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  530:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+✖ 3 problems (0 errors, 3 warnings)
+
+4.2 bun run lint (EXIT 0)
+$ tsc --noEmit && eslint .
+/app/applet/firestore.rules
+  427:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  523:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+  530:7  warning  Insecure open read rule detected. Warn on open reads in production  @firebase/security-rules/no-open-reads
+/app/applet/src/components/RegistrationForm.tsx
+  798:23  warning  A form label must have accessible text  jsx-a11y/label-has-associated-control
+  825:23  warning  A form label must have accessible text  jsx-a11y/label-has-associated-control
+✖ 5 problems (0 errors, 5 warnings)
+
+4.3 bun run test (EXIT 0 — 32/32 pruebas pasando)
+TAP version 13
+ok 1 .. ok 28 (pruebas base previas)
+ok 29 - shouldShowPublicCounter, normalizeTournamentConfig and buildRestoredTournamentConfig handle new settings safely
+ok 30 - cash vs transfer validation disables receipt requirement on cash and validates efectivoRecibidoPor
+ok 31 - constanciaUtils formats status labels, filenames, WhatsApp messages, and generates valid single & multi-page PDFs with and without academia
+ok 32 - academia cleaning, validation, accent/case-insensitive grouping, privacy omission, and formula neutralization work end-to-end
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3613.498562
+
+4.4 bun run check:wrangler (EXIT 0)
+$ node scripts/check-wrangler-config.mjs
+✅ Configuración Wrangler y site.config.json coherentes (name=torneodelpavo2026, siteUrl=https://torneodelpavo2026.clubdongonzalo.workers.dev, assets.directory=./dist, not_found_handling=single-page-application)
+
+4.5 bun run build (EXIT 0)
+$ node scripts/generate-seo-files.mjs
+✅ SEO y cabeceras generados para https://torneodelpavo2026.clubdongonzalo.workers.dev (public/_headers, robots.txt, sitemap.xml)
+$ vite build && node scripts/verify-dist-og.mjs
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 2333 modules transformed.
+rendering chunks...
+dist/index.html                                     5.66 kB │ gzip:   1.70 kB
+dist/assets/index-1RZ03mNc.css                    104.44 kB │ gzip:  14.49 kB
+dist/assets/rolldown-runtime-BCiCTKAo.js            1.30 kB │ gzip:   0.71 kB
+dist/assets/purify.es-Dzkdzyfv.js                  28.50 kB │ gzip:  11.42 kB
+dist/assets/jspdf.plugin.autotable-2eOJeXl-.js     30.30 kB │ gzip:   9.65 kB
+dist/assets/index.es-CRpbv24P.js                  151.41 kB │ gzip:  48.91 kB
+dist/assets/html2canvas-DgyG5QR-.js               199.40 kB │ gzip:  46.74 kB
+dist/assets/AdminPanel-CneBzBQ5.js                209.26 kB │ gzip:  35.92 kB
+dist/assets/jspdf.es.min-CdV4f1ms.js              399.68 kB │ gzip: 129.91 kB
+dist/assets/exceljs.min-CDmtrTPY.js               929.38 kB │ gzip: 256.38 kB
+dist/assets/index-CHTBJpua.js                   1,554.30 kB │ gzip: 443.95 kB
+✓ built in 3.90s
+✅ Tarjeta OG verificada: https://torneodelpavo2026.clubdongonzalo.workers.dev/img/og-convocatoria-v4.jpg (1200×630 JPEG baseline (SOF0), 169.85 KB)
+
+4.6 bun run test:rules (EXIT 1 — sin Java 21 en este contenedor)
+$ node scripts/run-rules-tests.mjs
+❌ Se requiere Java 21 o superior para el emulador de Firestore (no se encontró `java`; ver README.md y docs/PASOS-MANUALES.md).
+Opciones para ejecutar las pruebas de reglas (`npm run test:rules`):
+  1. Integración Continua (recomendado): sube tus cambios a GitHub y `.github/workflows/ci.yml` usará Java 21.
+  2. Contenedor Docker (sin instalar Java en tu equipo):
+       docker compose run --rm firestore-tests
+  3. Instalación local de Java 21: ...
+
+================================================================================
+5. LO QUE NO SE PUDO VERIFICAR EN ESTE ENTORNO (MARCADO «NO VERIFICADO»)
+================================================================================
+1. Pruebas de reglas V1–V38 contra el emulador de Firestore (`bun run test:rules`):
+   No verificado porque este contenedor no tiene instalado Java 21+.
+   Comando exacto para verificarlo:
+   `npm run test:rules` (con Java 21+) o `docker compose run --rm firestore-tests`, o en GitHub Actions.
+2. Pruebas E2E Playwright contra emulador (`tests/e2e/app.spec.ts`):
+   No verificado por dependencia del emulador Firestore (requiere Java 21).
+3. Despliegue real en Firebase (reglas en base `ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2`)
+   y en Cloudflare Workers (`https://torneodelpavo2026.clubdongonzalo.workers.dev`):
+   No ejecutado; requiere credenciales y publicación manual siguiendo `docs/PASOS-MANUALES.md`.
+4. Envío real en WhatsApp y hoja nativa de compartir archivo (`navigator.canShare({ files })`):
+   No verificado en dispositivo físico (Android/iOS real). Solo se verificaron el armado de
+   enlaces `wa.me`, los mensajes prellenados y los bytes `%PDF` generados localmente.
+
+================================================================================
+6. DECISIONES PENDIENTES DEL ORGANIZADOR
+================================================================================
+1. ¿El efectivo pendiente cuenta para el cupo?
+   (Hoy sí ocupa lugar de inmediato al igual que transferencia en revisión; si alguien se
+   arrepiente o no paga, se libera eliminándolo desde el filtro «Efectivo pendiente»).
+2. ¿En cuántos días se libera un registro en efectivo sin pagar?
+   (Conviene definir una política clara en días y anotarla en `indicacionesEfectivo` y redes).
+3. ¿El padrón seguirá siendo público?
+   (Ocultar `mostrarContadorPublico` solo esconde las cifras de la interfaz; mientras el padrón
+   siga visible al público, cualquier visitante puede contar manualmente los nombres).
+4. ¿Qué datos o textos adicionales debe llevar la constancia PDF?
+   (Hoy incluye club, torneo, fecha/hora/lugar, folio, nombre, categoría, fecha de registro,
+   forma de pago, academia si la capturó, estado de pago, aclaración legal y WhatsApp del torneo).
+5. ¿La academia o club debe mostrarse en el padrón público?
+   (Por ahora es exclusivamente privada: solo la ve el administrador en el panel, en las
+   exportaciones y en la constancia PDF).

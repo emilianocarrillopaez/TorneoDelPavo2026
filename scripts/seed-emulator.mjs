@@ -180,6 +180,10 @@ async function main() {
     vicepresidente: 'Emiliano Carrillo',
     conceptoTransferencia:
       'Escribe en el concepto PAVO- + tu primer nombre + la primera letra de tu apellido materno, todo en MAYÚSCULAS y sin espacios.\nEjemplo: Emiliano Carrillo P. → PAVO-EMILIANOP',
+    mostrarContadorPublico: true,
+    permitirPagoEfectivo: false,
+    indicacionesEfectivo:
+      'Entrega tu cuota en efectivo directamente con el Comité Organizador en la sede oficial antes del cierre de inscripciones o coordina la entrega por WhatsApp.',
   });
 
   // Administradores de prueba
@@ -250,9 +254,11 @@ async function main() {
       tieneRecibo: true,
       reciboId: rId,
       reciboNombreArchivo: `recibo_${i}.png`,
+      metodoPago: 'transferencia',
       aceptoAviso: true,
-      aceptoAvisoVersion: '2026-11-v1',
+      aceptoAvisoVersion: '2026-12-v2',
       fechaConsentimiento: createdIso,
+      ...(i % 3 === 0 ? { academia: i % 2 === 0 ? 'Academia Alfil Demo' : 'Club Durango Demo' } : {}),
       ...(isMinor ? { consentimientoTutor: true, nombreTutor: `Tutor Demo ${i}` } : {}),
       ...(isPaid ? { pagadoPor: 'Organizador Prueba', pagadoEn: createdIso } : {}),
     });
@@ -323,7 +329,7 @@ async function main() {
       fechaRegistro: w.fechaRegistro,
       folio: w.folio,
       aceptoAviso: true,
-      aceptoAvisoVersion: '2026-11-v1',
+      aceptoAvisoVersion: '2026-12-v2',
       fechaConsentimiento: w.fechaRegistro,
       ...(w.consentimientoTutor
         ? { consentimientoTutor: true, nombreTutor: w.nombreTutor }
