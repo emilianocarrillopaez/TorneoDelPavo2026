@@ -28,7 +28,7 @@ import {
   fetchPublicParticipantsCount,
 } from './services/tournamentService';
 import { testConnection } from './lib/firebase';
-import { shouldShowPublicCounter } from './utils/tournamentUtils';
+import { resolveSchedule, shouldShowPublicCounter } from './utils/tournamentUtils';
 import { AlertCircle, ArrowLeft, Loader2, Lock, Shield, X } from 'lucide-react';
 
 // Carga diferida del panel administrativo (incluye jsPDF y ExcelJS bajo demanda)
@@ -260,11 +260,13 @@ export function TournamentApp() {
       !config.inscripcionesAbiertas ||
       (!isCountLoading && config.cupoMaximo - totalRegistered <= 0);
 
+    const schedule = resolveSchedule(config);
     const ldJson = {
       '@context': 'https://schema.org',
       '@type': 'SportsEvent',
       name: `${config.titulo || 'Torneo del Pavo 2026'} · ${config.club || 'Club de Ajedrez Don Gonzalo'}`,
-      startDate: config.fechaIso || DEFAULT_CONFIG.fechaIso,
+      doorTime: schedule.doorTimeIso,
+      startDate: schedule.startDateIso,
       eventStatus: 'https://schema.org/EventScheduled',
       eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
       sport: 'Chess',
@@ -456,7 +458,7 @@ export function TournamentApp() {
 
             <TransitoriosSection config={config} />
 
-            <SponsorsCarousel sponsors={sponsors} />
+            <SponsorsCarousel sponsors={sponsors} config={config} />
 
             <FaqSection config={config} />
 

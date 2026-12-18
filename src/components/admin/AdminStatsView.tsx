@@ -1,6 +1,6 @@
 import React from 'react';
 import { Participant, TournamentConfig, WaitlistEntry } from '../../types/tournament';
-import { buildTournamentExportSummary } from '../../utils/tournamentUtils';
+import { buildTournamentExportSummary, resolveAgeLimits } from '../../utils/tournamentUtils';
 import { Users, CheckCircle2, Clock, Coins, UserCheck, Trophy, Receipt, Hourglass } from 'lucide-react';
 
 interface AdminStatsViewProps {
@@ -15,6 +15,7 @@ export const AdminStatsView: React.FC<AdminStatsViewProps> = ({
   config,
 }) => {
   const summary = buildTournamentExportSummary(participants, config);
+  const limits = resolveAgeLimits(config);
   const cupoPct =
     summary.cupoMaximo > 0
       ? Math.min(100, Math.round((summary.totalInscritos / summary.cupoMaximo) * 100))
@@ -106,9 +107,17 @@ export const AdminStatsView: React.FC<AdminStatsViewProps> = ({
             </span>
             <Trophy size={18} className="text-amber-400" aria-hidden="true" />
           </div>
-          <div className="grid grid-cols-2 gap-2 text-xs pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs pt-1">
             <div className="bg-emerald-950/90 border border-emerald-800 rounded-xl p-2.5">
-              <span className="text-emerald-400 text-[10px] uppercase block">Juvenil (≤18)</span>
+              <span className="text-sky-300 text-[10px] uppercase block">
+                Infantil (≤{limits.edadMaxInfantil})
+              </span>
+              <strong className="text-lg text-sky-200 tabular-nums">{summary.totalInfantil}</strong>
+            </div>
+            <div className="bg-emerald-950/90 border border-emerald-800 rounded-xl p-2.5">
+              <span className="text-emerald-400 text-[10px] uppercase block">
+                Juvenil ({limits.edadMaxInfantil + 1}–{limits.edadMaxJuvenil})
+              </span>
               <strong className="text-lg text-white tabular-nums">{summary.totalJuvenil}</strong>
             </div>
             <div className="bg-emerald-950/90 border border-emerald-800 rounded-xl p-2.5">

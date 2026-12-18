@@ -108,6 +108,7 @@ async function seedOpenConfigAndAdmin() {
       fecha: 'Sábado 19 de diciembre de 2026',
       fechaIso: '2026-12-19T16:00:00-06:00',
       fechaCorteMayoriaEdad: '2008-12-19',
+      fechaCorteInfantil: '2013-12-19',
       fechaCorteJuvenil: '2007-12-19',
       habilitarListaEspera: true,
       costo: 200,
@@ -243,7 +244,7 @@ test('V7: nombre > 150 caracteres es denegado', async () => {
   await assertFails(batch.commit());
 });
 
-test('V8: categoría fuera de Juvenil/Libre es denegada', async () => {
+test('V8: categoría fuera de Infantil/Juvenil/Libre es denegada', async () => {
   const db = testEnv.unauthenticatedContext().firestore();
   const batch = writeBatch(db);
   const pId = 'part_bad_cat';
@@ -1369,5 +1370,264 @@ test('V38: campo opcional academia (ausente/válido permitido; 81 chars, 1 char,
     })
   );
 });
+
+test('V39: categorías Infantil/Juvenil/Libre, bordes de edad, consentimiento de tutor y coincidencia con padrón público', async () => {
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+
+  const submitPublic = (
+    pId: string,
+    privOverrides: Record<string, unknown>,
+    pubOverrides: Record<string, unknown>
+  ) => {
+    const rId = `rec_${pId}`;
+    const b = writeBatch(anonDb);
+    b.set(
+      doc(anonDb, 'comprobantes', rId),
+      validReceiptPayload(pId, { participantNombre: String(privOverrides.nombre || 'Mateo López Ruiz') })
+    );
+    b.set(
+      doc(anonDb, 'participantes', pId),
+      validParticipantPayload(rId, {
+        nombre: 'Mateo López Ruiz',
+        correo: `${pId}@example.com`,
+        ...privOverrides,
+      })
+    );
+    const pub = validPublicParticipantPayload({
+      nombre: 'Mateo L. R.',
+      ...pubOverrides,
+    });
+    if (pubOverrides.edad === undefined) {
+      delete (pub as { edad?: number }).edad;
+    }
+    b.set(doc(anonDb, 'participantes_publicos', pId), pub);
+    return b.commit();
+  };
+
+  // Infantil válido (9 años y borde exacto 12 años: 2013-12-20)
+  await assertSucceeds(
+    submitPublic(
+      'cat_inf_9',
+      {
+        fechaNacimiento: '2017-06-10',
+        categoria: 'Infantil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Infantil', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+  await assertSucceeds(
+    submitPublic(
+      'cat_inf_12',
+      {
+        fechaNacimiento: '2013-12-20',
+        categoria: 'Infantil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Infantil', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+
+  // Infantil pasado de edad (13 años: 2013-12-19) -> DENEGADO
+  await assertFails(
+    submitPublic(
+      'cat_inf_13',
+      {
+        fechaNacimiento: '2013-12-19',
+        categoria: 'Infantil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Infantil', rangoEdad: 'Juvenil (13–18)' }
+    )
+  );
+
+  // Juvenil borde inferior válido (13 años: 2013-12-19) y menor al borde (12 años: 2013-12-20) -> DENEGADO
+  await assertSucceeds(
+    submitPublic(
+      'cat_juv_13',
+      {
+        fechaNacimiento: '2013-12-19',
+        categoria: 'Juvenil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Juvenil', rangoEdad: 'Juvenil (13–18)' }
+    )
+  );
+  await assertFails(
+    submitPublic(
+      'cat_juv_12',
+      {
+        fechaNacimiento: '2013-12-20',
+        categoria: 'Juvenil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Juvenil', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+
+  // Libre admite cualquier edad (menor de 10 años con tutor -> PERMITIDO)
+  await assertSucceeds(
+    submitPublic(
+      'cat_lib_10',
+      {
+        fechaNacimiento: '2016-01-15',
+        categoria: 'Libre',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Libre', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+
+  // Categoría inválida -> DENEGADA
+  await assertFails(
+    submitPublic(
+      'cat_invalid',
+      {
+        fechaNacimiento: '2016-01-15',
+        categoria: 'Sub-12',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Sub-12', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+
+  // Menor (< 18) sin consentimiento de tutor -> DENEGADO en las 3 categorías
+  await assertFails(
+    submitPublic(
+      'cat_inf_notutor',
+      { fechaNacimiento: '2017-06-10', categoria: 'Infantil' },
+      { categoria: 'Infantil', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+  await assertFails(
+    submitPublic(
+      'cat_juv_notutor',
+      { fechaNacimiento: '2011-03-10', categoria: 'Juvenil' },
+      { categoria: 'Juvenil', rangoEdad: 'Juvenil (13–18)' }
+    )
+  );
+  await assertFails(
+    submitPublic(
+      'cat_lib_notutor',
+      { fechaNacimiento: '2016-01-15', categoria: 'Libre' },
+      { categoria: 'Libre', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+
+  // Desajuste de categoría entre privado y público -> DENEGADO
+  await assertFails(
+    submitPublic(
+      'cat_mismatch',
+      {
+        fechaNacimiento: '2017-06-10',
+        categoria: 'Infantil',
+        consentimientoTutor: true,
+        nombreTutor: 'María Ruiz',
+      },
+      { categoria: 'Juvenil', rangoEdad: 'Infantil (≤ 12)' }
+    )
+  );
+});
+
+test('V40: configuración de horaEntrada, edades máximas, premios estructurados y edición admin de legado', async () => {
+  const adminDb = testEnv
+    .authenticatedContext('admin-uid-1', { email: 'admin@example.com', email_verified: true })
+    .firestore();
+  const anonDb = testEnv.unauthenticatedContext().firestore();
+  const userDb = testEnv
+    .authenticatedContext('regular-uid', { email: 'jugador@example.com', email_verified: true })
+    .firestore();
+
+  const validPremios = {
+    infantil: {
+      primero: { monto: 1500, tipo: 'en premios' },
+      segundo: { monto: 1000, tipo: 'en premios' },
+      tercero: { monto: 500, tipo: 'en premios' },
+    },
+    juvenil: {
+      primero: { monto: 1500, tipo: 'en premios' },
+      segundo: { monto: 1000, tipo: 'en premios' },
+      tercero: { monto: 500, tipo: 'en premios' },
+    },
+    libre: {
+      primero: { monto: 2500, tipo: 'efectivo' },
+      segundo: { monto: 2000, tipo: 'en premios' },
+      tercero: { monto: 1500, tipo: 'en premios' },
+    },
+  };
+
+  const validPatch = {
+    horaEntrada: '16:00',
+    hora: '16:00',
+    edadMaxInfantil: 12,
+    edadMaxJuvenil: 18,
+    fechaCorteInfantil: '2013-12-19',
+    fechaCorteJuvenil: '2007-12-19',
+    fechaCorteMayoriaEdad: '2008-12-19',
+    premios: validPremios,
+  };
+
+  // No-admin -> DENEGADO
+  await assertFails(updateDoc(doc(anonDb, 'configuracion', 'general'), validPatch));
+  await assertFails(updateDoc(doc(userDb, 'configuracion', 'general'), validPatch));
+
+  // Admin con datos válidos -> PERMITIDO
+  await assertSucceeds(updateDoc(doc(adminDb, 'configuracion', 'general'), validPatch));
+
+  // Tipo de premio inválido y llave extra -> DENEGADOS
+  await assertFails(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), {
+      premios: {
+        ...validPremios,
+        libre: { ...validPremios.libre, primero: { monto: 2500, tipo: 'regalo' } },
+      },
+    })
+  );
+  await assertFails(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), {
+      premios: {
+        ...validPremios,
+        libre: { ...validPremios.libre, primero: { monto: 2500, tipo: 'efectivo', extra: true } },
+      },
+    })
+  );
+
+  // horaEntrada inválida y edades fuera de rango o invertidas -> DENEGADAS
+  await assertFails(updateDoc(doc(adminDb, 'configuracion', 'general'), { horaEntrada: '25:00' }));
+  await assertFails(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), { edadMaxInfantil: 12, edadMaxJuvenil: 12 })
+  );
+  await assertFails(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), { edadMaxInfantil: 2, edadMaxJuvenil: 18 })
+  );
+  await assertFails(
+    updateDoc(doc(adminDb, 'configuracion', 'general'), { edadMaxInfantil: 12, edadMaxJuvenil: 19 })
+  );
+
+  // Participante legado con categoría 'Infantil-Juvenil' sigue siendo editable por admin sin cambiar categoría
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'participantes', 'legacy_inf_juv'), {
+      nombre: 'Jugador Legado',
+      fechaNacimiento: '2016-05-01',
+      whatsapp: '6185550144',
+      correo: 'legacy.ij@example.com',
+      categoria: 'Infantil-Juvenil',
+      estatusPago: 'pagado',
+      fechaRegistro: '2026-10-01T12:00:00.000Z',
+      folio: 'PAVO-LEG09',
+    });
+  });
+  await assertSucceeds(
+    updateDoc(doc(adminDb, 'participantes', 'legacy_inf_juv'), { asistencia: true })
+  );
+});
+
 
 

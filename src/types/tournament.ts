@@ -1,15 +1,25 @@
-export type TournamentCategory = 'Juvenil' | 'Libre';
+export const TOURNAMENT_CATEGORIES = ['Infantil', 'Juvenil', 'Libre'] as const;
+
+export type TournamentCategory = (typeof TOURNAMENT_CATEGORIES)[number];
 
 export type LegacyTournamentCategory =
   | TournamentCategory
   | 'Libre - Aficionados'
   | 'Libre - Rankeado'
   | 'Niños'
+  | 'Infantil-Juvenil'
   | 'Aficionados'
   | 'Rankeado';
 
+export function isTournamentCategory(value: unknown): value is TournamentCategory {
+  return value === 'Infantil' || value === 'Juvenil' || value === 'Libre';
+}
+
 export function normalizeCategory(category: string | undefined | null): TournamentCategory {
-  if (category === 'Juvenil' || category === 'Niños' || category === 'Infantil-Juvenil') {
+  if (category === 'Infantil' || category === 'Niños') {
+    return 'Infantil';
+  }
+  if (category === 'Juvenil' || category === 'Infantil-Juvenil') {
     return 'Juvenil';
   }
   return 'Libre';
@@ -117,6 +127,39 @@ export interface AdminMember {
   agregadoEn?: string;
 }
 
+export type PrizeType = 'efectivo' | 'en premios';
+
+export type PrizePlaceKey = 'primero' | 'segundo' | 'tercero';
+
+export type PrizeCategoryKey = 'infantil' | 'juvenil' | 'libre';
+
+export interface PrizeSlot {
+  monto: number;
+  tipo: PrizeType;
+}
+
+export type CategoryPrizes = Record<PrizePlaceKey, PrizeSlot>;
+
+export type TournamentPrizes = Record<PrizeCategoryKey, CategoryPrizes>;
+
+export const DEFAULT_PRIZES: TournamentPrizes = {
+  infantil: {
+    primero: { monto: 1500, tipo: 'en premios' },
+    segundo: { monto: 1000, tipo: 'en premios' },
+    tercero: { monto: 500, tipo: 'en premios' },
+  },
+  juvenil: {
+    primero: { monto: 1500, tipo: 'en premios' },
+    segundo: { monto: 1000, tipo: 'en premios' },
+    tercero: { monto: 500, tipo: 'en premios' },
+  },
+  libre: {
+    primero: { monto: 2500, tipo: 'efectivo' },
+    segundo: { monto: 2000, tipo: 'en premios' },
+    tercero: { monto: 1500, tipo: 'en premios' },
+  },
+};
+
 export interface TournamentConfig {
   titulo: string;
   edicion?: string;
@@ -124,6 +167,9 @@ export interface TournamentConfig {
   club: string;
   fecha: string;
   fechaIso: string;
+  /** Hora de entrada (llegada y registro de asistencia) en formato HH:mm (ej. "16:00"). */
+  horaEntrada?: string;
+  /** Hora de inicio de la primera ronda en formato HH:mm (ej. "16:00"); admite formato legado en lectura. */
   hora: string;
   lugar: string;
   referencia: string;
@@ -134,8 +180,12 @@ export interface TournamentConfig {
   fechaLimite: string;
   fechaLimiteIso?: string;
   fechaLimiteTimestamp?: unknown;
+  edadMaxInfantil?: number;
+  edadMaxJuvenil?: number;
   fechaCorteMayoriaEdad?: string;
+  fechaCorteInfantil?: string;
   fechaCorteJuvenil?: string;
+  premios?: TournamentPrizes;
   habilitarListaEspera?: boolean;
   politicaDevolucionTexto?: string;
   inscripcionesAbiertas: boolean;
@@ -147,6 +197,7 @@ export interface TournamentConfig {
   primerLugarEfectivo?: string;
   presidente?: string;
   vicepresidente?: string;
+  /** Campo legado mantenido solo por compatibilidad con documentos existentes; la UI usa `premios`. */
   premiacionTexto: string;
   sistemaCompetenciaTexto: string;
   transitoriosTexto: string;
@@ -178,11 +229,19 @@ export const CATEGORY_DETAILS: Record<
     badgeColor: string;
   }
 > = {
+  Infantil: {
+    title: 'Infantil',
+    subtitle: '12 años o menos',
+    description: 'Para niñas y niños de hasta 12 años cumplidos al día del evento.',
+    ageRequirement: '12 años o menos cumplidos al día del evento.',
+    icon: '♟',
+    badgeColor: 'bg-sky-600/30 text-sky-200 border-sky-400/40',
+  },
   Juvenil: {
-    title: 'Juvenil (Infantil-Juvenil)',
-    subtitle: '18 años o menos',
-    description: 'Para niñas, niños y jóvenes de hasta 18 años cumplidos al día del evento.',
-    ageRequirement: '18 años o menos cumplidos al día del evento.',
+    title: 'Juvenil',
+    subtitle: 'De 13 a 18 años',
+    description: 'Para jóvenes de 13 a 18 años cumplidos al día del evento.',
+    ageRequirement: 'De 13 a 18 años cumplidos al día del evento.',
     icon: '♞',
     badgeColor: 'bg-emerald-600/30 text-emerald-300 border-emerald-500/40',
   },
@@ -190,10 +249,10 @@ export const CATEGORY_DETAILS: Record<
     title: 'Libre',
     subtitle: 'Ranqueados y Aficionados',
     description:
-      'Ranqueados y aficionados apasionados por este deporte-ciencia. Disputan el podio general, los $2,500 en efectivo para el 1.er lugar, y los premios especiales a Mejor Aficionado y Mejor Femenil.',
+      'Abierta a todas las edades para jugadores ranqueados y aficionados. Disputan el podio de la categoría, el primer lugar en efectivo y los premios especiales a Mejor Femenil y Mejor Aficionado.',
     ageRequirement: 'Abierta a todas las edades y niveles de experiencia.',
     icon: '♚',
-    badgeColor: 'bg-amber-600/30 text-amber-300 border-amber-500/40',
+    badgeColor: 'bg-amber-400/20 text-yellow-300 border-amber-400/40',
   },
 };
 
@@ -208,7 +267,8 @@ export const DEFAULT_CONFIG: TournamentConfig = {
   club: 'Club de Ajedrez Don Gonzalo',
   fecha: 'Sábado 19 de diciembre de 2026',
   fechaIso: '2026-12-19T16:00:00-06:00',
-  hora: '16:00 horas (4:00 PM)',
+  horaEntrada: '16:00',
+  hora: '16:00',
   lugar: 'Corredor Constitución, Zona Centro, Durango, Dgo.',
   referencia:
     'A la altura de la placita de Constitución, entre las calles Aquiles Serdán y Coronado (frente a la Placita de Constitución)',
@@ -218,8 +278,12 @@ export const DEFAULT_CONFIG: TournamentConfig = {
   totalInscritos: 0,
   fechaLimite: 'Sábado 19 de diciembre de 2026 a las 15:00 hrs',
   fechaLimiteIso: '2026-12-19T15:00:00-06:00',
+  edadMaxInfantil: 12,
+  edadMaxJuvenil: 18,
   fechaCorteMayoriaEdad: '2008-12-19',
+  fechaCorteInfantil: '2013-12-19',
   fechaCorteJuvenil: '2007-12-19',
+  premios: DEFAULT_PRIZES,
   habilitarListaEspera: true,
   politicaDevolucionTexto:
     'Borrador sujeto a confirmación del Comité Organizador: Las inscripciones son personales e intransferibles una vez cerrado el registro. En caso de cancelación por causa de fuerza mayor del jugador antes de las 48 horas previas al evento, o en caso de reprogramación/suspensión oficial del torneo por causas climáticas o de sede, se podrá solicitar revisión de reembolso o transferencia de lugar contactando directamente al comité organizador con su folio y comprobante.',
@@ -228,17 +292,11 @@ export const DEFAULT_CONFIG: TournamentConfig = {
   banco: 'Pendiente (configurar en Panel Admin)',
   titular: 'Beneficiario pendiente (configurar en Panel Admin)',
   whatsappContacto: '0000000000',
-  bolsaPremios: 'Más de $10,000 en premios',
-  primerLugarEfectivo: '$2,500 en efectivo al 1.er Lugar',
+  bolsaPremios: 'Total en premios: $12,000',
+  primerLugarEfectivo: '$2,500 en efectivo al 1.er lugar de la categoría Libre',
   presidente: 'Eduardo Roqueta',
   vicepresidente: 'Emiliano Carrillo',
-  premiacionTexto: `• ¡MÁS DE $10,000 EN PREMIOS! (Incluye tarjetas de regalo de patrocinadores).
-• $2,500.00 MXN en efectivo para el 1.er lugar absoluto.
-• Se premiará a los primeros 3 lugares de cada categoría.
-• Premio especial a la Mejor Femenil de la categoría Libre.
-• Premio especial al Mejor Aficionado de la categoría Libre.
-• Reconocimientos oficiales y sorpresas para los mejores jugadores de cada categoría.
-• Los premios y patrocinadores oficiales serán anunciados por los canales oficiales del Club de Ajedrez Don Gonzalo.`,
+  premiacionTexto: '',
   sistemaCompetenciaTexto: `• Sistema Suizo a 5 rondas o más (1 ronda adicional conforme al número de participantes) a ritmo rápido: 10 minutos por jugador para toda la partida, con incremento de 3 segundos por jugada (10 min + 3 s).
 • La organización podrá sumar una ronda adicional dependiendo del total de jugadores inscritos.
 • Tolerancia: Una vez iniciada cada ronda, se otorgará un tiempo máximo de tolerancia de 5 minutos. Si el jugador no se presenta en ese lapso, se declarará partida perdida por inasistencia.

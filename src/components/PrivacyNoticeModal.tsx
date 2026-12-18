@@ -5,6 +5,7 @@ import {
   deriveAgeCutoffs,
   formatWhatsAppUrl,
   PRIVACY_NOTICE_VERSION,
+  resolveAgeLimits,
 } from '../utils/tournamentUtils';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
@@ -17,7 +18,8 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
   const dialogRef = useRef<HTMLDivElement>(null);
   useFocusTrap(dialogRef, onClose);
 
-  const cutoffs = deriveAgeCutoffs(config.fechaIso);
+  const limits = resolveAgeLimits(config);
+  const cutoffs = deriveAgeCutoffs(config.fechaIso, limits.edadMaxInfantil, limits.edadMaxJuvenil);
   const whatsappUrl = formatWhatsAppUrl(
     config.whatsappContacto,
     `Hola, quiero ejercer mis derechos ARCO respecto a mis datos personales en el ${config.titulo || 'Torneo del Pavo 2026'}.`
@@ -87,7 +89,7 @@ export const PrivacyNoticeModal: React.FC<PrivacyNoticeModalProps> = ({ config, 
           <section>
             <h4 className="font-bold text-amber-300">2. Datos personales que recabamos</h4>
             <p>
-              Nombre completo, fecha de nacimiento (para validar la categoría Juvenil ≤ 18 años al{' '}
+              Nombre completo, fecha de nacimiento (para validar las categorías Infantil ≤ {limits.edadMaxInfantil} años y Juvenil de {limits.edadMaxInfantil + 1} a {limits.edadMaxJuvenil} años al{' '}
               {cutoffs.eventDateSpanish}), número de WhatsApp, correo electrónico, categoría y distinciones deportivas,{' '}
               <strong>academia o club de ajedrez (de forma opcional)</strong>, método y comprobante de pago (cuando aplique) y, en el caso de menores de 18 años, nombre completo y autorización expresa de su madre, padre o tutor.
             </p>

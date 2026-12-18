@@ -4,6 +4,7 @@ import {
   PaymentMethod,
   TournamentCategory,
   TournamentConfig,
+  isTournamentCategory,
 } from '../types/tournament';
 import {
   createRegistrationAttemptIds,
@@ -15,6 +16,7 @@ import {
   calculateAgeAtTournament,
   cleanAcademia,
   cleanEfectivoRecibidoPor,
+  suggestCategoryForBirthdate,
   validateRegistrationInput,
   RegistrationValidationErrors,
   PRIVACY_NOTICE_VERSION,
@@ -76,8 +78,9 @@ function loadSessionDraft(preselected?: TournamentCategory | null): Registration
     if (!raw) return { ...EMPTY_FORM, categoria: preselected || '' };
     const parsed = JSON.parse(raw) as Partial<RegistrationFormState>;
     const hasEloFide = Boolean(parsed.tieneEloFide);
-    const parsedCategory =
-      parsed.categoria === 'Juvenil' || parsed.categoria === 'Libre' ? parsed.categoria : '';
+    const parsedCategory: TournamentCategory | '' = isTournamentCategory(parsed.categoria)
+      ? parsed.categoria
+      : '';
     const resolvedCategory = hasEloFide ? 'Libre' : preselected || parsedCategory;
     return {
       ...EMPTY_FORM,
@@ -131,6 +134,7 @@ export function useRegistrationForm(options: {
     null
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const manualLibreOverrideRef = useRef<boolean>(false);
 
   const [prevPreselected, setPrevPreselected] = useState(preselectedCategory);
   if (preselectedCategory !== prevPreselected) {
@@ -188,6 +192,12 @@ export function useRegistrationForm(options: {
 
   const calculatedAge = calculateAgeAtTournament(formData.fechaNacimiento, config.fechaIso);
   const isMinor = calculatedAge !== null && calculatedAge < 18;
+  const suggestedCategory = suggestCategoryForBirthdate(formData.fechaNacimiento, {
+    fechaIso: config.fechaIso,
+    edadMaxInfantil: config.edadMaxInfantil,
+    edadMaxJuvenil: config.edadMaxJuvenil,
+    tieneEloFide: formData.tieneEloFide,
+  });
 
   // Cálculo simple de progreso del formulario (5 hitos visibles)
   const completedSteps = [
@@ -209,6 +219,55 @@ export function useRegistrationForm(options: {
       copyTimerRef.current = setTimeout(() => setCopiedClabe(false), 2200);
     }
   }, [config.clabe]);
+
+  const handleBirthdateChange = useCallback(
+    (nextBirthdate: string) => {
+      setFormData((prev) => {
+        const nextSuggested = suggestCategoryForBirthdate(nextBirthdate, {
+          fechaIso: config.fechaIso,
+          edadMaxInfantil: config.edadMaxInfantil,
+          edadMaxJuvenil: config.edadMaxJuvenil,
+          tieneEloFide: prev.tieneEloFide,
+        });
+        let nextCategory = prev.categoria;
+        if (prev.tieneEloFide) {
+          nextCategory = 'Libre';
+        } else if (nextSuggested) {
+          if (prev.categoria === 'Libre' && manualLibreOverrideRef.current) {
+            nextCategory = 'Libre';
+          } else {
+            nextCategory = nextSuggested;
+          }
+        }
+        return {
+          ...prev,
+          fechaNacimiento: nextBirthdate,
+          categoria: nextCategory,
+          esAficionado: nextCategory === 'Libre' && !prev.tieneEloFide ? prev.esAficionado : false,
+        };
+      });
+      setErrors((prev) => ({
+        ...prev,
+        fechaNacimiento: undefined,
+        categoria: undefined,
+        tutor: undefined,
+      }));
+    },
+    [config.fechaIso, config.edadMaxInfantil, config.edadMaxJuvenil]
+  );
+
+  const handleSelectCategory = useCallback((cat: TournamentCategory) => {
+    manualLibreOverrideRef.current = cat === 'Libre';
+    setFormData((prev) => {
+      const resolved = prev.tieneEloFide ? 'Libre' : cat;
+      return {
+        ...prev,
+        categoria: resolved,
+        esAficionado: resolved === 'Libre' && !prev.tieneEloFide ? prev.esAficionado : false,
+      };
+    });
+    setErrors((prev) => ({ ...prev, categoria: undefined }));
+  }, []);
 
   const handleSelectPaymentMethod = useCallback((method: PaymentMethod) => {
     attemptIdsRef.current = null;
@@ -270,7 +329,12 @@ export function useRegistrationForm(options: {
         efectivoRecibidoPor: isCashMode ? formData.efectivoRecibidoPor : undefined,
         academia: formData.academia,
       },
-      config.fechaIso
+      config.fechaIso,
+      undefined,
+      {
+        edadMaxInfantil: config.edadMaxInfantil,
+        edadMaxJuvenil: config.edadMaxJuvenil,
+      }
     );
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -484,8 +548,11 @@ export function useRegistrationForm(options: {
     effectiveMethod,
     calculatedAge,
     isMinor,
+    suggestedCategory,
     progressPercent,
     handleCopyClabe,
+    handleBirthdateChange,
+    handleSelectCategory,
     handleSelectPaymentMethod,
     handleReceiptSelected,
     handleRemoveReceipt,

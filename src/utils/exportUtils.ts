@@ -4,6 +4,7 @@ import {
   buildPublicExportRows,
   buildSwissPairingRows,
   buildTournamentExportSummary,
+  resolveSchedule,
   sanitizeSpreadsheetCell,
 } from './tournamentUtils';
 
@@ -68,7 +69,8 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
   doc.setTextColor(220, 252, 231);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
-  doc.text(`${config.club} · ${config.fecha} · ${config.hora} · ${config.lugar}`, 14, 19);
+  const schedule = resolveSchedule(config);
+  doc.text(`${config.club} · ${config.fecha} · ${schedule.singleLine} · ${config.lugar}`, 14, 19);
 
   if (isAdminExport) {
     doc.setTextColor(252, 165, 165);
@@ -87,10 +89,10 @@ export async function exportParticipantsToPDF(options: ExportOptions): Promise<v
 
   doc.setTextColor(6, 78, 59);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.3);
   const kpiLine = isAdminExport
-    ? `Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}   |   Pagados: ${summary.totalPagados}   |   Pendientes: ${summary.totalPendientes}   |   Efectivo: ${summary.totalEfectivo}   |   Transf.: ${summary.totalTransferencia}   |   Juvenil: ${summary.totalJuvenil}   |   Libre: ${summary.totalLibre}   |   Recaudado: $${summary.recaudacionConfirmada.toLocaleString('es-MX')} MXN`
-    : `Total Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}   |   Confirmados: ${summary.totalPagados}   |   Pendientes: ${summary.totalPendientes}   |   Juvenil: ${summary.totalJuvenil}   |   Libre: ${summary.totalLibre}   |   Aficionados: ${summary.totalAficionados}   |   Femenil: ${summary.totalFemenil}`;
+    ? `Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}  |  Pagados: ${summary.totalPagados}  |  Pend.: ${summary.totalPendientes}  |  Efec.: ${summary.totalEfectivo}  |  Transf.: ${summary.totalTransferencia}  |  Infantil: ${summary.totalInfantil}  |  Juvenil: ${summary.totalJuvenil}  |  Libre: ${summary.totalLibre}  |  Recaudado: $${summary.recaudacionConfirmada.toLocaleString('es-MX')} MXN`
+    : `Total Inscritos: ${summary.totalInscritos}/${summary.cupoMaximo}  |  Confirmados: ${summary.totalPagados}  |  Pendientes: ${summary.totalPendientes}  |  Infantil: ${summary.totalInfantil}  |  Juvenil: ${summary.totalJuvenil}  |  Libre: ${summary.totalLibre}  |  Aficionados: ${summary.totalAficionados}  |  Femenil: ${summary.totalFemenil}`;
   doc.text(kpiLine, 18, 45);
 
   const head = isAdminExport
@@ -366,6 +368,10 @@ export async function exportParticipantsToExcel(options: ExportOptions): Promise
 
   addParticipantSheet('Todos los Inscritos', preparedRows);
   addParticipantSheet(
+    'Categoría Infantil',
+    preparedRows.filter((r) => r.categoria === 'Infantil')
+  );
+  addParticipantSheet(
     'Categoría Juvenil',
     preparedRows.filter((r) => r.categoria === 'Juvenil')
   );
@@ -384,16 +390,18 @@ export async function exportParticipantsToExcel(options: ExportOptions): Promise
   const summaryHead = wsSummary.addRow(['Indicador', 'Valor']);
   summaryHead.font = { bold: true };
 
+  const schedule = resolveSchedule(config);
   const summaryItems: Array<[string, string | number]> = [
     ['Torneo', config.titulo],
     ['Club Organizador', config.club],
-    ['Fecha del Evento', `${config.fecha} · ${config.hora}`],
+    ['Fecha del Evento', `${config.fecha} · ${schedule.singleLine}`],
     ['Sede', config.lugar],
     ['Total Inscritos', summary.totalInscritos],
     ['Cupo Máximo', summary.cupoMaximo],
     ['Lugares Disponibles', summary.lugaresDisponibles],
     ['Pagados / Confirmados', summary.totalPagados],
     ['Pendientes de Validación', summary.totalPendientes],
+    ['Categoría Infantil', summary.totalInfantil],
     ['Categoría Juvenil', summary.totalJuvenil],
     ['Categoría Libre', summary.totalLibre],
     ['Postulados Mejor Aficionado', summary.totalAficionados],

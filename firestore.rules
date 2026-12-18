@@ -61,6 +61,15 @@ service cloud.firestore {
         : '2008-12-19';
     }
 
+    function getInfantilCutoff(cfg) {
+      return (cfg != null
+        && 'fechaCorteInfantil' in cfg.data
+        && cfg.data.fechaCorteInfantil is string
+        && cfg.data.fechaCorteInfantil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        ? cfg.data.fechaCorteInfantil
+        : '2013-12-19';
+    }
+
     function getJuvenilCutoff(cfg) {
       return (cfg != null
         && 'fechaCorteJuvenil' in cfg.data
@@ -79,7 +88,13 @@ service cloud.firestore {
     }
 
     function isCategoryCoherentWithAge(data, cfg) {
-      return data.categoria != 'Juvenil' || data.fechaNacimiento > getJuvenilCutoff(cfg);
+      return data.categoria == 'Libre'
+        || (data.categoria == 'Infantil' && data.fechaNacimiento > getInfantilCutoff(cfg))
+        || (
+          data.categoria == 'Juvenil'
+          && data.fechaNacimiento > getJuvenilCutoff(cfg)
+          && data.fechaNacimiento <= getInfantilCutoff(cfg)
+        );
     }
 
     function hasNoAdminAuditFields(data) {
@@ -149,10 +164,10 @@ service cloud.firestore {
         && data.correo.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
         && (
           isCreate
-            ? data.categoria in ['Juvenil', 'Libre']
+            ? data.categoria in ['Infantil', 'Juvenil', 'Libre']
             : data.categoria in [
-                'Juvenil', 'Libre', 'Libre - Aficionados', 'Libre - Rankeado',
-                'Niños', 'Aficionados', 'Rankeado'
+                'Infantil', 'Juvenil', 'Libre', 'Libre - Aficionados', 'Libre - Rankeado',
+                'Niños', 'Infantil-Juvenil', 'Aficionados', 'Rankeado'
               ]
         )
         && data.estatusPago in ['pendiente', 'pagado']
@@ -248,7 +263,7 @@ service cloud.firestore {
             ? data.nombre.matches("^[\\p{L}0-9][\\p{L}0-9 .'-]{1,148}[\\p{L}0-9.]$")
             : data.nombre.matches("^[\\p{L}][\\p{L} .'-]{1,148}[\\p{L}.]$")
         )
-        && data.categoria in ['Juvenil', 'Libre']
+        && data.categoria in ['Infantil', 'Juvenil', 'Libre']
         && data.esAficionado is bool
         && data.esFemenil is bool
         && data.estatusPago in ['pendiente', 'pagado']
@@ -289,7 +304,7 @@ service cloud.firestore {
         && data.fechaNacimiento is string && data.fechaNacimiento.matches('^(19[2-9][0-9]|20[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
         && data.whatsapp is string && data.whatsapp.matches('^[0-9]{10}$')
         && data.correo is string && data.correo.size() >= 5 && data.correo.size() <= 100 && data.correo == data.correo.lower() && data.correo.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
-        && data.categoria in ['Juvenil', 'Libre']
+        && data.categoria in ['Infantil', 'Juvenil', 'Libre']
         && data.estatus in ['en_espera', 'contactado', 'convertido']
         && data.fechaRegistro is string && data.fechaRegistro.size() >= 10 && data.fechaRegistro.size() <= 60
         && data.folio is string && data.folio.matches('^ESPERA-[A-Z0-9]{4,10}$')
@@ -344,12 +359,42 @@ service cloud.firestore {
         && data.uploadedAt is string && data.uploadedAt.size() <= 60;
     }
 
+    function isValidPrizeSlot(slot) {
+      return slot is map
+        && slot.keys().hasOnly(['monto', 'tipo'])
+        && slot.keys().hasAll(['monto', 'tipo'])
+        && slot.monto is number
+        && slot.monto >= 0
+        && slot.monto <= 1000000
+        && slot.tipo is string
+        && slot.tipo in ['efectivo', 'en premios'];
+    }
+
+    function isValidCategoryPrizes(cat) {
+      return cat is map
+        && cat.keys().hasOnly(['primero', 'segundo', 'tercero'])
+        && cat.keys().hasAll(['primero', 'segundo', 'tercero'])
+        && isValidPrizeSlot(cat.primero)
+        && isValidPrizeSlot(cat.segundo)
+        && isValidPrizeSlot(cat.tercero);
+    }
+
+    function isValidPrizes(premios) {
+      return premios is map
+        && premios.keys().hasOnly(['infantil', 'juvenil', 'libre'])
+        && premios.keys().hasAll(['infantil', 'juvenil', 'libre'])
+        && isValidCategoryPrizes(premios.infantil)
+        && isValidCategoryPrizes(premios.juvenil)
+        && isValidCategoryPrizes(premios.libre);
+    }
+
     function isValidConfig(data) {
       return data.keys().hasOnly([
-          'titulo', 'edicion', 'slogan', 'club', 'fecha', 'fechaIso', 'hora',
+          'titulo', 'edicion', 'slogan', 'club', 'fecha', 'fechaIso', 'hora', 'horaEntrada',
           'lugar', 'referencia', 'mapaUrl', 'costo', 'cupoMaximo', 'totalInscritos',
           'fechaLimite', 'fechaLimiteIso', 'fechaLimiteTimestamp', 'fechaCorteMayoriaEdad',
-          'fechaCorteJuvenil', 'habilitarListaEspera', 'politicaDevolucionTexto',
+          'fechaCorteInfantil', 'fechaCorteJuvenil', 'edadMaxInfantil', 'edadMaxJuvenil',
+          'premios', 'habilitarListaEspera', 'politicaDevolucionTexto',
           'inscripcionesAbiertas', 'clabe', 'banco', 'titular', 'whatsappContacto',
           'bolsaPremios', 'primerLugarEfectivo', 'presidente', 'vicepresidente',
           'premiacionTexto', 'sistemaCompetenciaTexto', 'transitoriosTexto', 'indicacionesPago',
@@ -359,6 +404,8 @@ service cloud.firestore {
         && data.keys().hasAll(['titulo', 'fecha', 'costo', 'cupoMaximo', 'inscripcionesAbiertas'])
         && data.titulo is string && data.titulo.size() >= 3 && data.titulo.size() <= 150
         && data.fecha is string && data.fecha.size() >= 3 && data.fecha.size() <= 100
+        && (!('hora' in data) || (data.hora is string && data.hora.size() <= 50))
+        && (!('horaEntrada' in data) || (data.horaEntrada is string && data.horaEntrada.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')))
         && data.costo is number && data.costo >= 0 && data.costo <= 100000
         && data.cupoMaximo is number && data.cupoMaximo >= 1 && data.cupoMaximo <= 5000
         && data.inscripcionesAbiertas is bool
@@ -367,7 +414,13 @@ service cloud.firestore {
         && (!('fechaLimiteTimestamp' in data) || data.fechaLimiteTimestamp is timestamp)
         && (!('fechaLimiteIso' in data) || (data.fechaLimiteIso is string && data.fechaLimiteIso.size() <= 60))
         && (!('fechaCorteMayoriaEdad' in data) || (data.fechaCorteMayoriaEdad is string && data.fechaCorteMayoriaEdad.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('fechaCorteInfantil' in data) || (data.fechaCorteInfantil is string && data.fechaCorteInfantil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
         && (!('fechaCorteJuvenil' in data) || (data.fechaCorteJuvenil is string && data.fechaCorteJuvenil.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('edadMaxInfantil' in data) || (data.edadMaxInfantil is int && data.edadMaxInfantil >= 3 && data.edadMaxInfantil <= 17))
+        && (!('edadMaxJuvenil' in data) || (data.edadMaxJuvenil is int && data.edadMaxJuvenil >= 4 && data.edadMaxJuvenil <= 18))
+        && (!('edadMaxInfantil' in data && 'edadMaxJuvenil' in data) || data.edadMaxInfantil < data.edadMaxJuvenil)
+        && (!('premios' in data) || isValidPrizes(data.premios))
+        && (!('premiacionTexto' in data) || (data.premiacionTexto is string && data.premiacionTexto.size() <= 2000))
         && (!('habilitarListaEspera' in data) || data.habilitarListaEspera is bool)
         && (!('politicaDevolucionTexto' in data) || (data.politicaDevolucionTexto is string && data.politicaDevolucionTexto.size() <= 2000))
         && (!('whatsappContacto' in data) || (data.whatsappContacto is string && data.whatsappContacto.size() <= 20))

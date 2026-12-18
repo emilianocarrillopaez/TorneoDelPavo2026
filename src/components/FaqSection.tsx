@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, HelpCircle, ShieldAlert } from 'lucide-react';
 import { TournamentConfig } from '../types/tournament';
-import { deriveAgeCutoffs } from '../utils/tournamentUtils';
+import { deriveAgeCutoffs, resolveAgeLimits, resolveSchedule } from '../utils/tournamentUtils';
 
 interface FaqSectionProps {
   config: TournamentConfig;
@@ -16,7 +16,9 @@ interface FaqItem {
 
 export const FaqSection: React.FC<FaqSectionProps> = ({ config }) => {
   const [openId, setOpenId] = useState<string>('pago');
-  const cutoffs = deriveAgeCutoffs(config.fechaIso);
+  const limits = resolveAgeLimits(config);
+  const cutoffs = deriveAgeCutoffs(config.fechaIso, limits.edadMaxInfantil, limits.edadMaxJuvenil);
+  const schedule = resolveSchedule(config);
 
   const items: FaqItem[] = [
     {
@@ -25,9 +27,14 @@ export const FaqSection: React.FC<FaqSectionProps> = ({ config }) => {
       answer: `La cuota de recuperación es de $${config.costo} MXN. Puedes pagar por transferencia SPEI a la cuenta configurada en la plataforma o en efectivo en la sede del torneo frente a la Placita de Constitución (Corredor Constitución). Toma foto o captura de tu comprobante (JPG, PNG, WEBP o PDF) y súbelo en el formulario: queda guardado en una bóveda privada visible únicamente para el comité organizador.`,
     },
     {
-      id: 'juvenil',
-      question: '¿Cuál es la edad límite para participar en la categoría Juvenil?',
-      answer: `Pueden jugar en Juvenil quienes tengan 18 años o menos cumplidos al ${cutoffs.eventDateSpanish} (es decir, nacidos a partir del ${cutoffs.juvenilMinBirthSpanish}) y no cuenten con Elo FIDE. Los jugadores con Elo FIDE deben inscribirse en la categoría Libre.`,
+      id: 'horario',
+      question: '¿A qué hora debo llegar y cuándo inicia la primera ronda?',
+      answer: `El torneo se celebra el ${config.fecha}. ${schedule.singleLine}. Se otorga una tolerancia máxima de 5 minutos por ronda una vez iniciada.`,
+    },
+    {
+      id: 'categorias',
+      question: '¿Cuáles son las edades para Infantil, Juvenil y Libre?',
+      answer: `La edad se toma cumplida al ${cutoffs.eventDateSpanish}: Infantil (${limits.edadMaxInfantil} años o menos, nacidos a partir del ${cutoffs.infantilMinBirthSpanish}), Juvenil (de ${limits.edadMaxInfantil + 1} a ${limits.edadMaxJuvenil} años, nacidos del ${cutoffs.juvenilMinBirthSpanish} al ${cutoffs.juvenilMaxBirthSpanish}) y Libre (abierta a todas las edades). Quienes cuenten con Elo FIDE deben inscribirse en Libre sin importar su edad.`,
     },
     {
       id: 'material',

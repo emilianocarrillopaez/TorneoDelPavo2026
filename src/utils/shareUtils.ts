@@ -1,5 +1,12 @@
 import { TournamentConfig } from '../types/tournament';
-import { safeHttpUrl } from './tournamentUtils';
+import {
+  computePrizesTotals,
+  formatCurrencyMXN,
+  formatPrizeSlot,
+  resolvePrizes,
+  resolveSchedule,
+  safeHttpUrl,
+} from './tournamentUtils';
 
 export const DEFAULT_PUBLIC_SHARE_URL = 'https://torneodelpavo2026.clubdongonzalo.workers.dev/';
 
@@ -99,21 +106,45 @@ export function resolvePublicShareUrl(options: {
 export function buildDefaultShareMessage(
   config: Pick<
     TournamentConfig,
-    'titulo' | 'club' | 'fecha' | 'hora' | 'lugar' | 'costo' | 'bolsaPremios' | 'primerLugarEfectivo'
+    | 'titulo'
+    | 'club'
+    | 'fecha'
+    | 'hora'
+    | 'horaEntrada'
+    | 'fechaIso'
+    | 'lugar'
+    | 'costo'
+    | 'bolsaPremios'
+    | 'primerLugarEfectivo'
+    | 'premios'
   >
 ): string {
   const title = (config.titulo || 'Torneo del Pavo 2026').trim().replace(/\.+$/, '');
   const club = (config.club || 'Club de Ajedrez Don Gonzalo').trim().replace(/\.+$/, '');
   const fecha = (config.fecha || 'Sábado 19 de diciembre de 2026').trim().replace(/\.+$/, '');
-  const hora = (config.hora || '16:00 horas (4:00 PM)').trim().replace(/\.+$/, '');
+  const schedule = resolveSchedule(config);
   const lugar = (config.lugar || 'Corredor Constitución, Durango').trim().replace(/\.+$/, '');
-  const bolsa = (config.bolsaPremios || 'Más de $10,000 en premios').trim().replace(/\.+$/, '');
-  const primerLugar = (config.primerLugarEfectivo || '$2,500 en efectivo al 1.er Lugar')
-    .trim()
-    .replace(/\.+$/, '');
+  const premios = resolvePrizes(config);
+  const totals = computePrizesTotals(premios);
+  const libreFirst = formatPrizeSlot(premios.libre.primero);
+  const bolsa =
+    totals.total !== null
+      ? `Total en premios: ${formatCurrencyMXN(totals.total)}`
+      : (config.bolsaPremios || '').trim().replace(/\.+$/, '');
+  const primerLugar = libreFirst
+    ? `${libreFirst} al 1.er lugar de la categoría Libre`
+    : (config.primerLugarEfectivo || '').trim().replace(/\.+$/, '');
+  const prizePart = [bolsa, primerLugar ? `(${primerLugar})` : ''].filter(Boolean).join(' ');
   const costo = Number(config.costo) > 0 ? Number(config.costo) : 200;
 
-  return `¡Te invito al ${title} organizado por ${club}! ${fecha} · ${hora} en ${lugar}. ${bolsa} (${primerLugar}). Inscripción: $${costo} MXN. ¡Aparta tu lugar!`;
+  return [
+    `¡Te invito al ${title} organizado por ${club}!`,
+    `${fecha} · ${schedule.singleLine} en ${lugar}.`,
+    prizePart ? `${prizePart}.` : '',
+    `Inscripción: $${costo} MXN. ¡Aparta tu lugar!`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /**
@@ -122,7 +153,17 @@ export function buildDefaultShareMessage(
 export function buildTournamentSharePayload(
   config: Pick<
     TournamentConfig,
-    'titulo' | 'club' | 'fecha' | 'hora' | 'lugar' | 'costo' | 'bolsaPremios' | 'primerLugarEfectivo'
+    | 'titulo'
+    | 'club'
+    | 'fecha'
+    | 'hora'
+    | 'horaEntrada'
+    | 'fechaIso'
+    | 'lugar'
+    | 'costo'
+    | 'bolsaPremios'
+    | 'primerLugarEfectivo'
+    | 'premios'
   >,
   overrides: SharePayloadOverrides = {}
 ): TournamentSharePayload {

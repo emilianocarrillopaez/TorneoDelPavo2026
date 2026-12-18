@@ -135,3 +135,16 @@ Cuando las 10 comprobaciones de la prueba de humo estén en verde, borra los reg
 1. En `/admin` → **Inscritos y Recibos**, descarga primero tu **Excel Admin** y **Respaldo JSON** y guárdalos en una computadora segura del comité.
 2. Presiona **«Purgar comprobantes»** para borrar imágenes y PDFs de pago en `/comprobantes`.
 3. Dentro del plazo del Aviso de Privacidad (máximo 30 días tras el evento), presiona **«Anonimizar post-torneo»** y limpia la lista de espera con **«Vaciar convertidos / antiguos»**.
+
+---
+
+## Actualización de convocatoria (Infantil/Juvenil/Libre, $12,000 y horario 4:00 p.m.)
+
+Cuando publiques esta actualización sobre un torneo ya en operación, sigue este orden:
+
+1. **Reglas de Firestore primero:** confirma que `firestore.rules` está publicado en la base `ai-studio-1b982696-e484-4fe2-a9e1-54984917aae2` (acepta la categoría `Infantil`, `fechaCorteInfantil`, `horaEntrada`, `edadMaxInfantil`, `edadMaxJuvenil` y el objeto estructurado `premios`).
+2. **Publicación del sitio:** despliega la nueva versión en Cloudflare Workers (`bun run build` / `npx wrangler deploy`).
+3. **Aplicar nueva convocatoria en `/admin`:** entra a `/admin → Convocatoria`, haz clic en **«Aplicar nueva convocatoria»**, revisa el resumen y confirma. Esto actualiza el documento `configuracion/general` una sola vez **sin tocar** datos bancarios, WhatsApp, cupo ni interruptores.
+4. **Revisar categorías existentes (si ya había inscritos):** abre `/admin → Inscritos y Recibos → Revisar categorías` y reclasifica manualmente solo a quienes corresponda (por ejemplo, menores de 12 años que se habían inscrito en *Juvenil*).
+5. **Imágenes del cartel (opcional, por separado):** los archivos `public/img/cartel-2026.webp`, `public/img/convocatoria.webp` y `public/img/og-convocatoria-v4.jpg` se conservan intactos para que los reemplaces cuando tengas listos tus diseños gráficos actualizados.
+

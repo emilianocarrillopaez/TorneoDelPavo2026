@@ -82,3 +82,10 @@ Casillas de verificación técnica:
       - Móvil — Rendimiento: `___` · Accesibilidad: `___` · Prácticas recomendadas: `___` · SEO: `___`
       - Escritorio — Rendimiento: `___` · Accesibilidad: `___` · Prácticas recomendadas: `___` · SEO: `___`
       *(Meta recomendada: Rendimiento ≥ 90; Accesibilidad, Buenas prácticas y SEO ≥ 95).*
+12. **Nueva convocatoria (horario 4:00 p.m., 3 categorías y premios de $12,000):**
+    - [ ] En `/admin → Convocatoria`, presiona **«Aplicar nueva convocatoria»**, revisa la comparativa y confirma (verifica que **no** cambiaron tu CLABE, banco, titular, WhatsApp, cupo ni interruptores).
+    - [ ] En la página principal (`/`), confirma que aparece **«Hora de entrada e inicio: 4:00 p.m.»**, las tres categorías (**Infantil**, **Juvenil**, **Libre**) con sus cortes y la tabla de premiación con total **$12,000** (`$2,500 en efectivo` al 1.er lugar Libre y `$9,500 en premios`).
+    - [ ] En el formulario público, prueba registrar (y luego eliminar) un caso de **9 años** (sugiere y permite **Infantil**, exige tutor), uno de **15 años** (sugiere y permite **Juvenil**, exige tutor) y un **adulto** (**Libre**); verifica además que marcar **Elo FIDE** deshabilita Infantil y Juvenil.
+    - [ ] En `/participantes`, verifica el filtro y contador de **Infantil** junto a Juvenil y Libre.
+    - [ ] En `/admin → Inscritos y Recibos`, abre **«Revisar categorías»** y confirma que muestra `0` casos o lista únicamente a inscritos previos con edad fuera de rango (y que la reclasificación solo ocurre al presionar el botón manual).
+

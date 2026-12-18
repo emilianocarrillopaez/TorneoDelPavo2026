@@ -19,6 +19,7 @@ import {
   cleanEfectivoRecibidoPor,
   formatWhatsAppUrl,
   getPaymentMethodLabel,
+  resolveSchedule,
 } from '../utils/tournamentUtils';
 import { copyTextSafely, isPlaceholderPaymentConfig } from '../utils/paymentConfig';
 import {
@@ -77,6 +78,7 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
   const cleanParticipantAcademia = cleanAcademia(participant.academia);
   const cleanRecibidoPor = cleanEfectivoRecibidoPor(participant.efectivoRecibidoPor);
   const isPlaceholder = isPlaceholderPaymentConfig(config);
+  const schedule = resolveSchedule(config);
 
   const handleCopyClabe = async () => {
     const ok = await copyTextSafely(config.clabe);
@@ -325,6 +327,21 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
             <span className="text-emerald-300">Correo:</span>
             <span className="text-white truncate max-w-[240px]">{participant.correo}</span>
           </div>
+          <div className="flex justify-between py-1 border-b border-emerald-800/80 gap-2">
+            <span className="text-emerald-300">Fecha del evento:</span>
+            <span className="text-white text-right font-medium">{config.fecha}</span>
+          </div>
+          <div className="flex justify-between py-1 border-b border-emerald-800/80 gap-2">
+            <span className="text-emerald-300">Horario:</span>
+            <span className="text-amber-200 text-right font-semibold">
+              {schedule.primaryLine}
+              {schedule.secondaryLine && (
+                <span className="block text-[11px] text-emerald-200 font-normal">
+                  {schedule.secondaryLine}
+                </span>
+              )}
+            </span>
+          </div>
           <div className="flex justify-between py-1 font-bold">
             <span className="text-emerald-200">Cuota de recuperación:</span>
             <span className="text-amber-300 font-festive text-base">${config.costo} MXN</span>
@@ -424,7 +441,7 @@ export const RegistrationSuccessModal: React.FC<RegistrationSuccessModalProps> =
             config={config}
             variant="modal"
             label="Compartir Torneo"
-            text={`¡Ya me inscribí al ${config.titulo || 'Torneo del Pavo 2026'} del ${config.club || 'Club de Ajedrez Don Gonzalo'}! Nos vemos el ${config.fecha} a las ${config.hora} en ${config.lugar}. ¡Anímate a participar!`}
+            text={`¡Ya me inscribí al ${config.titulo || 'Torneo del Pavo 2026'} del ${config.club || 'Club de Ajedrez Don Gonzalo'}! Nos vemos el ${config.fecha} (${schedule.singleLine}) en ${config.lugar}. ¡Anímate a participar!`}
           />
 
           <button

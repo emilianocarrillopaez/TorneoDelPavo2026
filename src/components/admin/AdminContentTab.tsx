@@ -1,13 +1,40 @@
-import React, { useState, useEffect } from 'react';
-import { TournamentConfig, DEFAULT_CONFIG } from '../../types/tournament';
+import React, { useState, useEffect, useRef } from 'react';
 import {
+  CategoryPrizes,
+  DEFAULT_CONFIG,
+  PrizeCategoryKey,
+  PrizePlaceKey,
+  PrizeType,
+  TournamentConfig,
+} from '../../types/tournament';
+import {
+  applyNewConvocatoriaMigration,
+  getRawTournamentConfig,
   updateTournamentConfig,
   restoreDefaultConfigAndSponsors,
 } from '../../services/tournamentService';
-import { safeHttpUrl, deriveAgeCutoffs } from '../../utils/tournamentUtils';
+import {
+  NewConvocatoriaMigrationPayload,
+  buildEventIsoWithTime,
+  buildNewConvocatoriaMigrationPayload,
+  computePrizesTotals,
+  deriveAgeCutoffs,
+  extractTimeHHmm,
+  formatCurrencyMXN,
+  formatPrizeSlot,
+  isNewConvocatoriaAlreadyApplied,
+  resolveAgeLimits,
+  resolvePrizes,
+  resolveSchedule,
+  safeHttpUrl,
+  validateAgeLimits,
+  validatePrizesTable,
+} from '../../utils/tournamentUtils';
 import { evaluatePaymentConfig } from '../../utils/paymentConfig';
-import { PLACEHOLDER_PAYMENT_VALUES } from '../../constants/tournament';
+import { PLACEHOLDER_PAYMENT_VALUES, TIME_HHMM_REGEX } from '../../constants/tournament';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { AdminConfirmDialog } from './AdminParticipantModals';
+import { PrizesTable } from '../PrizesTable';
 import {
   Save,
   Loader2,
@@ -22,7 +49,22 @@ import {
   Eye,
   EyeOff,
   Banknote,
+  Trophy,
+  Sparkles,
+  X,
 } from 'lucide-react';
+
+const PRIZE_CATEGORIES: Array<{ key: PrizeCategoryKey; label: string }> = [
+  { key: 'infantil', label: 'Infantil' },
+  { key: 'juvenil', label: 'Juvenil' },
+  { key: 'libre', label: 'Libre' },
+];
+
+const PRIZE_PLACES: Array<{ key: PrizePlaceKey; label: string }> = [
+  { key: 'primero', label: '1.er lugar' },
+  { key: 'segundo', label: '2.º lugar' },
+  { key: 'tercero', label: '3.er lugar' },
+];
 
 interface AdminContentTabProps {
   config: TournamentConfig;
@@ -38,6 +80,13 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
   const [form, setForm] = useState<TournamentConfig>(config);
   const [saving, setSaving] = useState(false);
   const [showRestoreConfirm, setShowRestoreConfirm] = useState(false);
+  const [showMigrationModal, setShowMigrationModal] = useState(false);
+  const [loadingMigrationDiff, setLoadingMigrationDiff] = useState(false);
+  const [rawDocForDiff, setRawDocForDiff] = useState<Partial<TournamentConfig> | null>(null);
+  const [migrationTarget, setMigrationTarget] = useState<NewConvocatoriaMigrationPayload | null>(
+    null
+  );
+  const migrationDialogRef = useRef<HTMLDivElement>(null);
 
   const [prevConfig, setPrevConfig] = useState<TournamentConfig>(config);
   if (prevConfig !== config) {
@@ -46,11 +95,46 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
   }
 
   useEffect(() => {
-    onModalOpenChange?.(showRestoreConfirm);
-  }, [showRestoreConfirm, onModalOpenChange]);
+    onModalOpenChange?.(showRestoreConfirm || showMigrationModal);
+  }, [showRestoreConfirm, showMigrationModal, onModalOpenChange]);
 
-  const cutoffs = deriveAgeCutoffs(form.fechaIso);
+  useFocusTrap(
+    migrationDialogRef,
+    () => {
+      if (!saving) setShowMigrationModal(false);
+    },
+    showMigrationModal
+  );
+
+  const limits = resolveAgeLimits(form);
+  const cutoffs = deriveAgeCutoffs(form.fechaIso, limits.edadMaxInfantil, limits.edadMaxJuvenil);
+  const schedule = resolveSchedule(form);
+  const currentPremios = resolvePrizes(form);
   const paymentStatus = evaluatePaymentConfig(form);
+
+  const handleUpdatePrizeSlot = (
+    cat: PrizeCategoryKey,
+    place: PrizePlaceKey,
+    patch: Partial<{ monto: number; tipo: PrizeType }>
+  ) => {
+    setForm((prev) => {
+      const base = resolvePrizes(prev);
+      const nextCat: CategoryPrizes = {
+        ...base[cat],
+        [place]: {
+          ...base[cat][place],
+          ...patch,
+        },
+      };
+      return {
+        ...prev,
+        premios: {
+          ...base,
+          [cat]: nextCat,
+        },
+      };
+    });
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,6 +151,32 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
 
     if (form.fechaIso && Number.isNaN(Date.parse(form.fechaIso))) {
       onNotify('El formato de fecha del evento ISO no es válido (ej. 2026-12-19T16:00:00-06:00).', 'error');
+      return;
+    }
+
+    const cleanHoraEntrada = (form.horaEntrada || '16:00').trim();
+    const cleanHoraInicio = extractTimeHHmm(form.hora, '16:00');
+    if (!TIME_HHMM_REGEX.test(cleanHoraEntrada)) {
+      onNotify('La hora de entrada debe tener formato HH:mm (ej. 16:00).', 'error');
+      return;
+    }
+    if (!TIME_HHMM_REGEX.test(cleanHoraInicio)) {
+      onNotify('La hora de inicio de la primera ronda debe tener formato HH:mm (ej. 16:00).', 'error');
+      return;
+    }
+
+    const edadInf = Math.trunc(Number(form.edadMaxInfantil ?? limits.edadMaxInfantil));
+    const edadJuv = Math.trunc(Number(form.edadMaxJuvenil ?? limits.edadMaxJuvenil));
+    const ageErr = validateAgeLimits(edadInf, edadJuv);
+    if (ageErr) {
+      onNotify(ageErr, 'error');
+      return;
+    }
+
+    const premiosToSave = form.premios ?? currentPremios;
+    const prizesErr = validatePrizesTable(premiosToSave);
+    if (prizesErr) {
+      onNotify(prizesErr, 'error');
       return;
     }
 
@@ -90,10 +200,23 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
       return;
     }
 
+    const syncedFechaIso = buildEventIsoWithTime(form.fechaIso, cleanHoraEntrada);
+    const totals = computePrizesTotals(premiosToSave);
+    const libreFirst = formatPrizeSlot(premiosToSave.libre.primero);
+
     setSaving(true);
     try {
       await updateTournamentConfig({
         ...form,
+        fechaIso: syncedFechaIso,
+        horaEntrada: cleanHoraEntrada,
+        hora: cleanHoraInicio,
+        edadMaxInfantil: edadInf,
+        edadMaxJuvenil: edadJuv,
+        premios: premiosToSave,
+        bolsaPremios:
+          totals.total !== null ? `Total en premios: ${formatCurrencyMXN(totals.total)}` : '',
+        primerLugarEfectivo: libreFirst ? `${libreFirst} al 1.er lugar de la categoría Libre` : '',
         mapaUrl: safeMapa || '',
         costo: Number(form.costo) || 200,
         cupoMaximo: Number(form.cupoMaximo) || 100,
@@ -110,6 +233,46 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
     } catch (err) {
       onNotify(
         err instanceof Error ? err.message : 'Error al guardar la configuración.',
+        'error'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOpenMigrationModal = async () => {
+    setShowMigrationModal(true);
+    setLoadingMigrationDiff(true);
+    try {
+      const raw = await getRawTournamentConfig();
+      setRawDocForDiff(raw);
+      setMigrationTarget(buildNewConvocatoriaMigrationPayload(raw));
+    } catch (err) {
+      setRawDocForDiff(null);
+      setMigrationTarget(buildNewConvocatoriaMigrationPayload(config));
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo leer la configuración actual para comparar.',
+        'error'
+      );
+    } finally {
+      setLoadingMigrationDiff(false);
+    }
+  };
+
+  const handleConfirmMigration = async () => {
+    setSaving(true);
+    try {
+      const res = await applyNewConvocatoriaMigration();
+      setShowMigrationModal(false);
+      onNotify(
+        res.alreadyApplied
+          ? 'La nueva convocatoria ya estaba aplicada en Firestore (no se realizaron cambios).'
+          : 'Nueva convocatoria aplicada en Firestore sin modificar tus datos de pago, WhatsApp, cupo ni toggles.',
+        'success'
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'No se pudo aplicar la nueva convocatoria.',
         'error'
       );
     } finally {
@@ -277,17 +440,40 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               />
             </div>
-            <div>
-              <label htmlFor="cfg-hora" className="text-emerald-300 font-bold block mb-1">
-                Horario visible
-              </label>
-              <input
-                id="cfg-hora"
-                type="text"
-                value={form.hora}
-                onChange={(e) => setForm({ ...form, hora: e.target.value })}
-                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label htmlFor="cfg-horaEntrada" className="text-emerald-300 font-bold block mb-1">
+                  Hora de entrada
+                </label>
+                <input
+                  id="cfg-horaEntrada"
+                  type="time"
+                  value={form.horaEntrada || '16:00'}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      horaEntrada: nextVal,
+                      fechaIso: TIME_HHMM_REGEX.test(nextVal)
+                        ? buildEventIsoWithTime(prev.fechaIso, nextVal)
+                        : prev.fechaIso,
+                    }));
+                  }}
+                  className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-hora" className="text-emerald-300 font-bold block mb-1">
+                  Inicio 1.ª ronda
+                </label>
+                <input
+                  id="cfg-hora"
+                  type="time"
+                  value={extractTimeHHmm(form.hora, '16:00')}
+                  onChange={(e) => setForm({ ...form, hora: e.target.value })}
+                  className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white font-mono"
+                />
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
@@ -396,16 +582,150 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
             </div>
           </div>
 
-          <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3 text-[11px] text-emerald-200 flex flex-wrap gap-x-6 gap-y-1">
-            <span>
-              Corte automático Juvenil (≤ 18): nacidos desde{' '}
-              <strong className="text-amber-300">{cutoffs.juvenilMinBirthSpanish}</strong> (corte en reglas:{' '}
-              <code className="text-white">{cutoffs.fechaCorteJuvenil}</code>)
+          <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-3 text-[11px] text-emerald-200 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-bold text-amber-300">Vista previa del horario público:</span>
+              <span className="text-white font-semibold">{schedule.primaryLine}</span>
+              {schedule.secondaryLine && (
+                <span className="text-emerald-200">· {schedule.secondaryLine}</span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 border-t border-emerald-800/70">
+              <div>
+                <label htmlFor="cfg-edadInfantil" className="text-emerald-300 font-bold block mb-1">
+                  Edad máx. Infantil (3–17)
+                </label>
+                <input
+                  id="cfg-edadInfantil"
+                  type="number"
+                  min={3}
+                  max={17}
+                  value={form.edadMaxInfantil ?? limits.edadMaxInfantil}
+                  onChange={(e) =>
+                    setForm({ ...form, edadMaxInfantil: Math.trunc(Number(e.target.value)) })
+                  }
+                  className="w-full bg-[#092b1a] border border-emerald-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                />
+              </div>
+              <div>
+                <label htmlFor="cfg-edadJuvenil" className="text-emerald-300 font-bold block mb-1">
+                  Edad máx. Juvenil (4–18)
+                </label>
+                <input
+                  id="cfg-edadJuvenil"
+                  type="number"
+                  min={4}
+                  max={18}
+                  value={form.edadMaxJuvenil ?? limits.edadMaxJuvenil}
+                  onChange={(e) =>
+                    setForm({ ...form, edadMaxJuvenil: Math.trunc(Number(e.target.value)) })
+                  }
+                  className="w-full bg-[#092b1a] border border-emerald-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                />
+              </div>
+              <div className="sm:col-span-2 flex flex-col justify-center gap-0.5 text-[11px]">
+                <span>
+                  <strong className="text-sky-300">Infantil (≤ {cutoffs.edadMaxInfantil}):</strong>{' '}
+                  nacidos desde {cutoffs.infantilMinBirthSpanish} (corte:{' '}
+                  <code className="text-white">{cutoffs.fechaCorteInfantil}</code>)
+                </span>
+                <span>
+                  <strong className="text-emerald-300">
+                    Juvenil ({cutoffs.edadMaxInfantil + 1}–{cutoffs.edadMaxJuvenil}):
+                  </strong>{' '}
+                  {cutoffs.juvenilMinBirthSpanish} al {cutoffs.juvenilMaxBirthSpanish} (corte:{' '}
+                  <code className="text-white">{cutoffs.fechaCorteJuvenil}</code>)
+                </span>
+                <span>
+                  <strong className="text-amber-300">Mayoría de edad (18):</strong> corte{' '}
+                  <code className="text-white">{cutoffs.fechaCorteMayoriaEdad}</code>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Editable Structured Prizes Table */}
+        <div className="bg-[#092b1a] border border-emerald-800 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-800/80 pb-3">
+            <div className="flex items-center gap-2 text-yellow-300 font-festive text-lg">
+              <Trophy size={18} className="text-amber-400" aria-hidden="true" />
+              <span>Tabla de Premiación por Categoría</span>
+            </div>
+            <span className="text-[11px] text-emerald-300">
+              Se refleja automáticamente en portada, tarjetas, tabla y mensajes para compartir.
             </span>
-            <span>
-              Corte mayoría de edad (18 años):{' '}
-              <code className="text-white">{cutoffs.fechaCorteMayoriaEdad}</code>
+          </div>
+
+          <div className="space-y-3">
+            {PRIZE_CATEGORIES.map((cat) => (
+              <div
+                key={cat.key}
+                className="bg-emerald-950/75 border border-emerald-800 rounded-xl p-3 space-y-2"
+              >
+                <span className="font-festive text-sm text-amber-300 block">{cat.label}</span>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {PRIZE_PLACES.map((place) => {
+                    const rawSlot = form.premios?.[cat.key]?.[place.key];
+                    const fallbackSlot = currentPremios[cat.key][place.key];
+                    const slot = rawSlot
+                      ? {
+                          monto: rawSlot.monto,
+                          tipo: rawSlot.tipo ?? fallbackSlot.tipo,
+                        }
+                      : fallbackSlot;
+                    const amountId = `cfg-prize-${cat.key}-${place.key}-monto`;
+                    const typeId = `cfg-prize-${cat.key}-${place.key}-tipo`;
+                    return (
+                      <div key={place.key} className="space-y-1">
+                        <label htmlFor={amountId} className="text-[11px] text-emerald-300 font-bold block">
+                          {place.label}
+                        </label>
+                        <div className="flex gap-1.5">
+                          <input
+                            id={amountId}
+                            type="number"
+                            min={0}
+                            max={1000000}
+                            step={50}
+                            value={Number.isFinite(slot.monto) ? slot.monto : ''}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              handleUpdatePrizeSlot(cat.key, place.key, {
+                                monto: raw === '' ? Number.NaN : Number(raw),
+                              });
+                            }}
+                            className="w-28 bg-[#092b1a] border border-emerald-700 rounded-lg px-2.5 py-1.5 text-white font-mono"
+                          />
+                          <select
+                            id={typeId}
+                            aria-label={`Tipo de premio ${cat.label} ${place.label}`}
+                            value={slot.tipo}
+                            onChange={(e) =>
+                              handleUpdatePrizeSlot(cat.key, place.key, {
+                                tipo: e.target.value as PrizeType,
+                              })
+                            }
+                            className="flex-1 bg-[#092b1a] border border-emerald-700 rounded-lg px-2 py-1.5 text-white"
+                          >
+                            <option value="en premios">en premios</option>
+                            <option value="efectivo">efectivo</option>
+                          </select>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 pt-1">
+            <span className="text-[11px] font-bold text-amber-300 block">
+              Vista previa pública de la tabla:
             </span>
+            <PrizesTable config={form} premios={form.premios ?? currentPremios} compact />
           </div>
         </div>
 
@@ -599,17 +919,14 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="cfg-premiacion" className="text-emerald-300 font-bold block mb-1">
-                Premiación
-              </label>
-              <textarea
-                id="cfg-premiacion"
-                rows={5}
-                value={form.premiacionTexto}
-                onChange={(e) => setForm({ ...form, premiacionTexto: e.target.value })}
-                className="w-full bg-emerald-950 border border-emerald-700 rounded-xl p-3 text-white"
-              />
+            <div className="bg-emerald-950/70 border border-emerald-800/80 rounded-xl p-3 text-[11px] text-emerald-200 flex flex-col justify-center">
+              <strong className="text-amber-300 block mb-1">Premiación (administrada por tabla)</strong>
+              <p className="leading-relaxed">
+                Para evitar contradicciones entre montos y textos, la sección pública de premiación se
+                calcula automáticamente desde la <strong>Tabla de Premiación por Categoría</strong>{' '}
+                ubicada arriba (el campo de texto antiguo se conserva internamente solo por
+                compatibilidad).
+              </p>
             </div>
             <div>
               <label htmlFor="cfg-sistema" className="text-emerald-300 font-bold block mb-1">
@@ -669,14 +986,26 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => setShowRestoreConfirm(true)}
-            className="inline-flex items-center gap-2 bg-emerald-950 hover:bg-emerald-900 text-emerald-200 border border-emerald-700 font-bold px-4 py-2.5 rounded-xl text-xs cursor-pointer"
-          >
-            <RotateCcw size={15} />
-            <span>Restaurar valores por defecto</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="apply-new-convocatoria-btn"
+              onClick={() => void handleOpenMigrationModal()}
+              className="inline-flex items-center gap-2 bg-emerald-800 hover:bg-emerald-700 text-amber-200 border border-amber-400/60 font-bold px-4 py-2.5 rounded-xl text-xs cursor-pointer"
+            >
+              <Sparkles size={15} />
+              <span>Aplicar nueva convocatoria</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowRestoreConfirm(true)}
+              className="inline-flex items-center gap-2 bg-emerald-950 hover:bg-emerald-900 text-emerald-200 border border-emerald-700 font-bold px-4 py-2.5 rounded-xl text-xs cursor-pointer"
+            >
+              <RotateCcw size={15} />
+              <span>Restaurar valores por defecto</span>
+            </button>
+          </div>
 
           <button
             type="submit"
@@ -689,10 +1018,172 @@ export const AdminContentTab: React.FC<AdminContentTabProps> = ({
         </div>
       </form>
 
+      {showMigrationModal && (
+        <div
+          className="fixed inset-0 z-[65] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="migration-modal-title"
+        >
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Cerrar confirmación de nueva convocatoria"
+            onClick={() => {
+              if (!saving) setShowMigrationModal(false);
+            }}
+            className="fixed inset-0 bg-transparent cursor-default"
+          />
+          <div
+            ref={migrationDialogRef}
+            tabIndex={-1}
+            className="relative z-10 bg-[#0b3320] border-2 border-amber-400 rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto p-5 space-y-4 text-white shadow-2xl focus:outline-none text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
+              <h4
+                id="migration-modal-title"
+                className="font-festive text-xl text-yellow-300 flex items-center gap-2"
+              >
+                <Sparkles size={18} className="text-amber-400" aria-hidden="true" />
+                <span>Aplicar nueva convocatoria</span>
+              </h4>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setShowMigrationModal(false)}
+                aria-label="Cerrar confirmación de nueva convocatoria"
+                className="text-emerald-300 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="bg-emerald-950/80 border border-emerald-700 rounded-xl p-3 text-emerald-100 leading-relaxed">
+              Esta acción actualiza en Firestore <strong>únicamente</strong> el horario, edades
+              máximas, fechas de corte y tabla de premios.{' '}
+              <strong className="text-amber-300">
+                Nunca modifica CLABE, banco, titular, WhatsApp, cupo, estado de inscripciones ni
+                los toggles de contador/efectivo.
+              </strong>
+            </div>
+
+            {loadingMigrationDiff || !migrationTarget ? (
+              <div className="py-6 text-center text-emerald-300 flex flex-col items-center gap-2">
+                <Loader2 size={22} className="animate-spin text-amber-400" />
+                <span>Leyendo valores actuales en Firestore...</span>
+              </div>
+            ) : (
+              <>
+                {isNewConvocatoriaAlreadyApplied(rawDocForDiff) && (
+                  <div className="bg-emerald-500/20 border border-emerald-400/50 rounded-xl p-3 text-emerald-200 flex items-center gap-2 font-semibold">
+                    <CheckCircle2 size={16} className="text-emerald-300 shrink-0" />
+                    <span>
+                      La nueva convocatoria ya está aplicada en Firestore con estos mismos valores.
+                    </span>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto border border-emerald-800 rounded-xl">
+                  <table className="w-full text-left border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-emerald-950 text-amber-300 border-b border-emerald-800">
+                        <th className="px-3 py-2">Campo</th>
+                        <th className="px-3 py-2">Actual en Firestore</th>
+                        <th className="px-3 py-2">Nuevo valor</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-emerald-800/70">
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">Hora de entrada</td>
+                        <td className="px-3 py-2 font-mono text-emerald-200">
+                          {rawDocForDiff?.horaEntrada ?? '(no definido)'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-white">
+                          {migrationTarget.horaEntrada}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">Inicio 1.ª ronda</td>
+                        <td className="px-3 py-2 font-mono text-emerald-200">
+                          {rawDocForDiff?.hora ?? '(no definido)'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-white">{migrationTarget.hora}</td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">
+                          Edades máx. (Inf / Juv)
+                        </td>
+                        <td className="px-3 py-2 font-mono text-emerald-200">
+                          {rawDocForDiff?.edadMaxInfantil ?? '(no def.)'} /{' '}
+                          {rawDocForDiff?.edadMaxJuvenil ?? '(no def.)'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-white">
+                          {migrationTarget.edadMaxInfantil} / {migrationTarget.edadMaxJuvenil}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">
+                          Cortes (Inf / Juv)
+                        </td>
+                        <td className="px-3 py-2 font-mono text-emerald-200">
+                          {rawDocForDiff?.fechaCorteInfantil ?? '(no def.)'} /{' '}
+                          {rawDocForDiff?.fechaCorteJuvenil ?? '(no def.)'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-white">
+                          {migrationTarget.fechaCorteInfantil} / {migrationTarget.fechaCorteJuvenil}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">Total en premios</td>
+                        <td className="px-3 py-2 text-emerald-200">
+                          {rawDocForDiff?.bolsaPremios ?? '(no definido)'}
+                        </td>
+                        <td className="px-3 py-2 text-yellow-300 font-bold">
+                          {migrationTarget.bolsaPremios} ($2,500 efectivo + $9,500 en premios)
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-bold text-emerald-300">1.er lugar Libre</td>
+                        <td className="px-3 py-2 text-emerald-200">
+                          {rawDocForDiff?.primerLugarEfectivo ?? '(no definido)'}
+                        </td>
+                        <td className="px-3 py-2 text-white">
+                          {migrationTarget.primerLugarEfectivo}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => setShowMigrationModal(false)}
+                    className="px-4 py-2 rounded-xl bg-emerald-900 hover:bg-emerald-800 disabled:opacity-50 font-bold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    data-testid="confirm-apply-new-convocatoria-btn"
+                    onClick={() => void handleConfirmMigration()}
+                    className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-emerald-950 font-black cursor-pointer"
+                  >
+                    {saving ? 'Aplicando...' : 'Confirmar y aplicar'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {showRestoreConfirm && (
         <AdminConfirmDialog
           title="¿Restaurar valores por defecto?"
-          description="Se restaurarán los textos base de la convocatoria y los patrocinadores iniciales con IDs fijos (sin duplicarlos). Tus datos reales de pago (CLABE, banco, titular, WhatsApp) y tus ajustes actuales de contador/efectivo/concepto NO serán sobrescritos si ya los configuraste."
+          description="Se restaurarán los textos base de la convocatoria y los patrocinadores iniciales con IDs fijos (sin duplicarlos). Tus datos reales de pago (CLABE, banco, titular, WhatsApp) y tus ajustes actuales de contador/efectivo/concepto/horarios/edades/premios NO serán sobrescritos si ya los configuraste."
           confirmLabel="Sí, restaurar valores"
           saving={saving}
           onConfirm={() => void handleConfirmRestore()}

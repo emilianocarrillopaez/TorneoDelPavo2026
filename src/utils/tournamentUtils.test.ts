@@ -25,6 +25,8 @@ import {
   PARTICIPANT_FULL_NAME_REGEX,
   normalizeTournamentConfig,
   buildRestoredTournamentConfig,
+  buildNewConvocatoriaMigrationPayload,
+  isNewConvocatoriaAlreadyApplied,
   shouldShowPublicCounter,
   normalizePaymentMethod,
   getPaymentMethodLabel,
@@ -36,6 +38,13 @@ import {
   buildGoogleCalendarUrl,
   buildEventIcsContent,
   buildEventIcsDataUri,
+  formatTime12h,
+  resolveSchedule,
+  computePrizesTotals,
+  formatPrizeSlot,
+  validatePrizesTable,
+  suggestCategoryForBirthdate,
+  findCategoryMismatches,
 } from './tournamentUtils';
 import {
   getConstanciaStatusLabel,
@@ -60,7 +69,12 @@ import {
 } from './receiptUtils';
 import { evaluatePaymentConfig, isPlaceholderPaymentConfig } from './paymentConfig';
 import { classifyAndFormatError } from './errorMessages';
-import { DEFAULT_CONFIG, Participant, PublicParticipant } from '../types/tournament';
+import {
+  DEFAULT_CONFIG,
+  DEFAULT_PRIZES,
+  Participant,
+  PublicParticipant,
+} from '../types/tournament';
 
 test('computeCountdown calculates exact remaining days, hours, minutes, and seconds', () => {
   const target = '2026-12-19T16:00:00-06:00';
@@ -319,8 +333,10 @@ test('isPlaceholderPaymentConfig detects missing, pending, or example payment da
 });
 
 test('normalizeTournamentConfig upgrades legacy 2.0/schedule/map/venue/prize fields and builds Android calendar links', () => {
+  const { horaEntrada: _omitHoraEntrada, ...legacyBase } = DEFAULT_CONFIG;
+  void _omitHoraEntrada;
   const normalized = normalizeTournamentConfig({
-    ...DEFAULT_CONFIG,
+    ...legacyBase,
     titulo: 'Torneo del Pavo 2.0',
     edicion: 'Edición 2.0',
     fechaIso: '2026-12-19T16:30:00-06:00',
@@ -336,13 +352,23 @@ test('normalizeTournamentConfig upgrades legacy 2.0/schedule/map/venue/prize fie
   assert.equal(normalized.titulo, 'Torneo del Pavo 2026');
   assert.equal(normalized.edicion, 'Edición 2026');
   assert.equal(normalized.fechaIso, '2026-12-19T16:00:00-06:00');
-  assert.equal(normalized.hora, '16:00 horas (4:00 PM)');
+  assert.equal(normalized.horaEntrada, '16:00');
+  assert.equal(normalized.hora, '16:00');
   assert.equal(normalized.fechaLimiteIso, '2026-12-19T15:00:00-06:00');
   assert.equal(normalized.fechaLimite, 'Sábado 19 de diciembre de 2026 a las 15:00 hrs');
   assert.equal(normalized.referencia, 'frente a la Placita de Constitución');
   assert.equal(normalized.mapaUrl, 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6');
   assert.match(normalized.sistemaCompetenciaTexto, /5 rondas o más/);
   assert.equal(/pavos navideños|trofeos|ttifeo/i.test(normalized.premiacionTexto), false);
+
+  // Explicit admin HH:mm times (e.g. entrance 16:00, round 1 at 16:30) are preserved verbatim
+  const explicitSplit = normalizeTournamentConfig({
+    ...DEFAULT_CONFIG,
+    horaEntrada: '16:00',
+    hora: '16:30',
+  });
+  assert.equal(explicitSplit.horaEntrada, '16:00');
+  assert.equal(explicitSplit.hora, '16:30');
 
   const gcal = buildGoogleCalendarUrl(normalized);
   assert.ok(gcal.startsWith('https://calendar.google.com/calendar/render?'));
@@ -1714,4 +1740,293 @@ test('academia cleaning, validation, accent/case-insensitive grouping, privacy o
   assert.equal('academia' in publicDoc, false);
   assert.equal('metodoPago' in publicDoc, false);
 });
+
+test('deriveAgeCutoffs handles exact boundaries and leap-year tournament dates', () => {
+  const cutoffs2026 = deriveAgeCutoffs('2026-12-19T16:00:00-06:00', 12, 18);
+  assert.equal(cutoffs2026.fechaCorteInfantil, '2013-12-19');
+  assert.equal(cutoffs2026.infantilMinBirthYmd, '2013-12-20');
+  assert.equal(cutoffs2026.fechaCorteJuvenil, '2007-12-19');
+  assert.equal(cutoffs2026.juvenilMinBirthYmd, '2007-12-20');
+  assert.equal(cutoffs2026.juvenilMaxBirthYmd, '2013-12-19');
+  assert.equal(cutoffs2026.fechaCorteMayoriaEdad, '2008-12-19');
+
+  // Birthday on/before/after tournament day
+  assert.equal(calculateAgeAtTournament('2013-12-20', '2026-12-19T16:00:00-06:00'), 12);
+  assert.equal(calculateAgeAtTournament('2013-12-19', '2026-12-19T16:00:00-06:00'), 13);
+  assert.equal(calculateAgeAtTournament('2013-12-18', '2026-12-19T16:00:00-06:00'), 13);
+  assert.equal(calculateAgeAtTournament('2007-12-20', '2026-12-19T16:00:00-06:00'), 18);
+  assert.equal(calculateAgeAtTournament('2007-12-19', '2026-12-19T16:00:00-06:00'), 19);
+
+  // Leap-year event dates clamp cleanly to Feb 28 in non-leap target years
+  const leap2028 = deriveAgeCutoffs('2028-02-29T16:00:00-06:00', 12, 18);
+  assert.equal(leap2028.fechaCorteInfantil, '2015-02-28');
+  assert.equal(leap2028.fechaCorteJuvenil, '2009-02-28');
+  assert.equal(leap2028.fechaCorteMayoriaEdad, '2010-02-28');
+
+  const leap2032 = deriveAgeCutoffs('2032-02-29T16:00:00-06:00', 12, 18);
+  assert.equal(leap2032.fechaCorteInfantil, '2019-02-28');
+  assert.equal(leap2032.fechaCorteJuvenil, '2013-02-28');
+
+  // Leap-day birthdate (2016-02-29) around 2026-02-28 / 2026-03-01 / 2026-12-19
+  assert.equal(calculateAgeAtTournament('2016-02-29', '2026-02-28T16:00:00-06:00'), 9);
+  assert.equal(calculateAgeAtTournament('2016-02-29', '2026-03-01T16:00:00-06:00'), 10);
+  assert.equal(calculateAgeAtTournament('2016-02-29', '2026-12-19T16:00:00-06:00'), 10);
+});
+
+test('suggestCategoryForBirthdate and validateRegistrationInput enforce Infantil/Juvenil/Libre, Elo FIDE, and minor consent', () => {
+  const eventIso = '2026-12-19T16:00:00-06:00';
+  const today = '2026-11-01';
+  const limits = { edadMaxInfantil: 12, edadMaxJuvenil: 18 };
+
+  assert.equal(suggestCategoryForBirthdate('2017-05-01', { fechaIso: eventIso, ...limits }), 'Infantil');
+  assert.equal(suggestCategoryForBirthdate('2013-12-20', { fechaIso: eventIso, ...limits }), 'Infantil');
+  assert.equal(suggestCategoryForBirthdate('2013-12-19', { fechaIso: eventIso, ...limits }), 'Juvenil');
+  assert.equal(suggestCategoryForBirthdate('2007-12-20', { fechaIso: eventIso, ...limits }), 'Juvenil');
+  assert.equal(suggestCategoryForBirthdate('2007-12-19', { fechaIso: eventIso, ...limits }), 'Libre');
+  assert.equal(
+    suggestCategoryForBirthdate('2017-05-01', { fechaIso: eventIso, ...limits, tieneEloFide: true }),
+    'Libre'
+  );
+
+  const base = {
+    paterno: 'López',
+    materno: 'Ruiz',
+    nombre: 'Mateo',
+    whatsapp: '6181234567',
+    correo: 'mateo@example.com',
+    hasReceipt: true,
+    aceptoAviso: true,
+  };
+
+  // Valid Infantil with tutor
+  assert.deepEqual(
+    validateRegistrationInput(
+      { ...base, fechaNacimiento: '2017-05-01', categoria: 'Infantil', consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+      eventIso,
+      today,
+      limits
+    ),
+    {}
+  );
+
+  // Over-age Infantil (13yo) rejected
+  const overInf = validateRegistrationInput(
+    { ...base, fechaNacimiento: '2013-12-19', categoria: 'Infantil', consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+    eventIso,
+    today,
+    limits
+  );
+  assert.ok(overInf.categoria);
+
+  // Under-age Juvenil (12yo) rejected
+  const underJuv = validateRegistrationInput(
+    { ...base, fechaNacimiento: '2013-12-20', categoria: 'Juvenil', consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+    eventIso,
+    today,
+    limits
+  );
+  assert.ok(underJuv.categoria);
+
+  // Valid Juvenil (15yo) with tutor
+  assert.deepEqual(
+    validateRegistrationInput(
+      { ...base, fechaNacimiento: '2011-06-01', categoria: 'Juvenil', consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+      eventIso,
+      today,
+      limits
+    ),
+    {}
+  );
+
+  // Elo FIDE forces Libre even for a child
+  const fideChildInInf = validateRegistrationInput(
+    { ...base, fechaNacimiento: '2017-05-01', categoria: 'Infantil', tieneEloFide: true, consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+    eventIso,
+    today,
+    limits
+  );
+  assert.ok(fideChildInInf.categoria);
+
+  assert.deepEqual(
+    validateRegistrationInput(
+      { ...base, fechaNacimiento: '2017-05-01', categoria: 'Libre', tieneEloFide: true, consentimientoTutor: true, nombreTutor: 'Ana Ruiz' },
+      eventIso,
+      today,
+      limits
+    ),
+    {}
+  );
+
+  // Minor (< 18) without tutor rejected in all 3 categories
+  for (const [dob, cat] of [
+    ['2017-05-01', 'Infantil'],
+    ['2011-06-01', 'Juvenil'],
+    ['2015-03-01', 'Libre'],
+  ] as const) {
+    const res = validateRegistrationInput(
+      { ...base, fechaNacimiento: dob, categoria: cat },
+      eventIso,
+      today,
+      limits
+    );
+    assert.ok(res.tutor, `Expected tutor error for minor in ${cat}`);
+  }
+});
+
+test('formatTime12h and resolveSchedule format equal and split schedules properly', () => {
+  assert.equal(formatTime12h('16:00'), '4:00 p.m.');
+  assert.equal(formatTime12h('09:30'), '9:30 a.m.');
+  assert.equal(formatTime12h('00:15'), '12:15 a.m.');
+  assert.equal(formatTime12h('12:00'), '12:00 p.m.');
+
+  const same = resolveSchedule({
+    fechaIso: '2026-12-19T16:00:00-06:00',
+    horaEntrada: '16:00',
+    hora: '16:00',
+  });
+  assert.equal(same.isSameTime, true);
+  assert.equal(same.primaryLine, 'Hora de entrada e inicio: 4:00 p.m.');
+  assert.equal(same.secondaryLine, null);
+  assert.equal(same.singleLine, 'Hora de entrada e inicio: 4:00 p.m.');
+  assert.equal(same.doorTimeIso, '2026-12-19T16:00:00-06:00');
+  assert.equal(same.startDateIso, '2026-12-19T16:00:00-06:00');
+
+  const split = resolveSchedule({
+    fechaIso: '2026-12-19T16:00:00-06:00',
+    horaEntrada: '16:00',
+    hora: '16:30',
+  });
+  assert.equal(split.isSameTime, false);
+  assert.equal(split.primaryLine, 'Hora de entrada: 4:00 p.m.');
+  assert.equal(split.secondaryLine, 'Inicio de la primera ronda: 4:30 p.m.');
+  assert.equal(split.doorTimeIso, '2026-12-19T16:00:00-06:00');
+  assert.equal(split.startDateIso, '2026-12-19T16:30:00-06:00');
+});
+
+test('computePrizesTotals, formatPrizeSlot, and validatePrizesTable compute totals and hide when incomplete', () => {
+  const totals = computePrizesTotals(DEFAULT_PRIZES);
+  assert.equal(totals.isComplete, true);
+  assert.equal(totals.total, 12000);
+  assert.equal(totals.totalEfectivo, 2500);
+  assert.equal(totals.totalEnPremios, 9500);
+  assert.deepEqual(totals.subtotals, { infantil: 3000, juvenil: 3000, libre: 6000 });
+  assert.equal(formatPrizeSlot(DEFAULT_PRIZES.libre.primero), '$2,500 en efectivo');
+  assert.equal(formatPrizeSlot(DEFAULT_PRIZES.libre.segundo), '$2,000 en premios');
+  assert.equal(validatePrizesTable(DEFAULT_PRIZES), null);
+
+  // Missing / NaN slot hides total
+  const incomplete = {
+    ...DEFAULT_PRIZES,
+    infantil: {
+      ...DEFAULT_PRIZES.infantil,
+      tercero: { monto: Number.NaN, tipo: 'en premios' as const },
+    },
+  };
+  const incTotals = computePrizesTotals(incomplete);
+  assert.equal(incTotals.isComplete, false);
+  assert.equal(incTotals.total, null);
+  assert.equal(incTotals.subtotals.infantil, null);
+  assert.equal(incTotals.subtotals.libre, 6000);
+  assert.ok(validatePrizesTable(incomplete));
+  assert.ok(validatePrizesTable({ ...DEFAULT_PRIZES, libre: undefined }));
+});
+
+test('buildNewConvocatoriaMigrationPayload is idempotent and never touches payment or toggle fields', () => {
+  const payload = buildNewConvocatoriaMigrationPayload({ fechaIso: '2026-12-19T16:30:00-06:00' });
+  assert.equal(payload.horaEntrada, '16:00');
+  assert.equal(payload.hora, '16:00');
+  assert.equal(payload.fechaIso, '2026-12-19T16:00:00-06:00');
+  assert.equal(payload.edadMaxInfantil, 12);
+  assert.equal(payload.edadMaxJuvenil, 18);
+  assert.equal(payload.fechaCorteInfantil, '2013-12-19');
+  assert.equal(payload.fechaCorteJuvenil, '2007-12-19');
+  assert.equal(payload.bolsaPremios, 'Total en premios: $12,000');
+
+  for (const forbidden of [
+    'clabe',
+    'banco',
+    'titular',
+    'whatsappContacto',
+    'cupoMaximo',
+    'inscripcionesAbiertas',
+    'mostrarContadorPublico',
+    'permitirPagoEfectivo',
+  ]) {
+    assert.equal(forbidden in payload, false, `Payload must not include ${forbidden}`);
+  }
+
+  assert.equal(isNewConvocatoriaAlreadyApplied({ hora: '16:30 horas (4:30 PM)' }), false);
+  assert.equal(isNewConvocatoriaAlreadyApplied(payload), true);
+
+  // buildRestoredTournamentConfig preserves explicit new fields and upgrades legacy docs without horaEntrada
+  const restoredLegacy = buildRestoredTournamentConfig(
+    {
+      clabe: '012190001234567890',
+      banco: 'BBVA',
+      titular: 'Comité Demo',
+      whatsappContacto: '6185550199',
+      hora: '16:30 horas (4:30 PM)',
+      mostrarContadorPublico: false,
+      permitirPagoEfectivo: true,
+    },
+    true
+  );
+  assert.equal(restoredLegacy.horaEntrada, '16:00');
+  assert.equal(restoredLegacy.hora, '16:00');
+  assert.equal(restoredLegacy.clabe, '012190001234567890');
+  assert.equal(restoredLegacy.mostrarContadorPublico, false);
+  assert.equal(restoredLegacy.permitirPagoEfectivo, true);
+});
+
+test('findCategoryMismatches flags out-of-range Infantil/Juvenil only, and Swiss/summary support all 3 categories', () => {
+  const mk = (overrides: Partial<Participant>): Participant => ({
+    id: overrides.folio || 'id',
+    folio: 'PAVO-AAA222',
+    nombre: 'Jugador Prueba',
+    fechaNacimiento: '2000-01-01',
+    whatsapp: '6181112233',
+    correo: 'j@example.com',
+    categoria: 'Libre',
+    estatusPago: 'pagado',
+    fechaRegistro: '2026-11-10T12:00:00.000Z',
+    ...overrides,
+  });
+
+  const roster: Participant[] = [
+    mk({ folio: 'PAVO-KID111', nombre: 'Zúñiga Ana', fechaNacimiento: '2016-05-01', categoria: 'Juvenil' }), // 10yo in Juvenil -> Infantil
+    mk({ folio: 'PAVO-JUV222', nombre: 'Alonso Luis', fechaNacimiento: '2011-05-01', categoria: 'Infantil' }), // 15yo in Infantil -> Juvenil
+    mk({ folio: 'PAVO-LIB333', nombre: 'Bravo Sofía', fechaNacimiento: '2017-01-01', categoria: 'Libre' }), // 9yo in Libre -> allowed
+    mk({ folio: 'PAVO-DEL444', nombre: 'Castro Mario', fechaNacimiento: '2016-01-01', categoria: 'Juvenil', eliminado: true }), // soft-deleted -> skipped
+    mk({ folio: 'PAVO-INF555', nombre: 'Díaz Elena', fechaNacimiento: '2015-01-01', categoria: 'Infantil' }), // 11yo in Infantil -> ok
+    mk({ folio: 'PAVO-JUV666', nombre: 'Estrada Hugo', fechaNacimiento: '2010-01-01', categoria: 'Juvenil' }), // 16yo in Juvenil -> ok
+  ];
+
+  const mismatches = findCategoryMismatches(roster, DEFAULT_CONFIG);
+  assert.equal(mismatches.length, 2);
+  assert.deepEqual(
+    mismatches.map((m) => [m.participant.folio, m.suggestedCategory]),
+    [
+      ['PAVO-KID111', 'Infantil'],
+      ['PAVO-JUV222', 'Juvenil'],
+    ]
+  );
+
+  const swiss = buildSwissPairingRows(roster);
+  assert.deepEqual(
+    swiss.map((r) => [r.category, r.folio]),
+    [
+      ['Infantil', 'PAVO-JUV222'],
+      ['Infantil', 'PAVO-INF555'],
+      ['Juvenil', 'PAVO-JUV666'],
+      ['Juvenil', 'PAVO-KID111'],
+      ['Libre', 'PAVO-LIB333'],
+    ]
+  );
+
+  const summary = buildTournamentExportSummary(roster.filter((p) => !p.eliminado), DEFAULT_CONFIG);
+  assert.equal(summary.totalInfantil, 2);
+  assert.equal(summary.totalJuvenil, 2);
+  assert.equal(summary.totalLibre, 1);
+});
+
 

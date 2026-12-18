@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import {
   Participant,
   PaymentMethod,
+  TOURNAMENT_CATEGORIES,
   TournamentCategory,
   TournamentConfig,
   normalizeCategory,
@@ -164,8 +165,11 @@ export const AdminEditParticipantModal: React.FC<EditModalProps> = ({
                 }
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               >
-                <option value="Juvenil">Juvenil</option>
-                <option value="Libre">Libre</option>
+                {TOURNAMENT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -442,8 +446,11 @@ export const AdminCreateParticipantModal: React.FC<CreateModalProps> = ({
                 }
                 className="w-full bg-emerald-950 border border-emerald-700 rounded-xl px-3 py-2 text-white"
               >
-                <option value="Juvenil">Juvenil</option>
-                <option value="Libre">Libre</option>
+                {TOURNAMENT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

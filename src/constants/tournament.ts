@@ -23,6 +23,12 @@ export const MASK_PUBLIC_LAST_NAMES = false;
 
 export const DEFAULT_EVENT_ISO = '2026-12-19T16:00:00-06:00';
 export const DEFAULT_DEADLINE_ISO = '2026-12-19T15:00:00-06:00';
+export const DEFAULT_ENTRANCE_TIME = '16:00';
+export const DEFAULT_START_TIME = '16:00';
+
+/** Rutas únicas compartidas para las imágenes gráficas actualizadas (con parámetro de caché). */
+export const CONVOCATORIA_IMAGE_PATH = '/img/convocatoria.webp?v=2026-2';
+export const CARTEL_IMAGE_PATH = '/img/cartel-2026.webp?v=2026-2';
 
 export const ALLOWED_RECEIPT_MIME_TYPES = [
   'image/jpeg',
@@ -36,12 +42,16 @@ export const MAX_FIRESTORE_DATA_URL_LENGTH = 850_000;
 
 export const MIN_PARTICIPANT_AGE = 3;
 export const MAX_PARTICIPANT_AGE = 100;
+export const MIN_INFANTIL_MAX_AGE = 3;
+export const MAX_JUVENIL_MAX_AGE = 18;
+export const INFANTIL_MAX_AGE = 12;
 export const JUVENIL_MAX_AGE = 18;
 export const MINOR_CONSENT_AGE = 18;
 
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_10_REGEX = /^[0-9]{10}$/;
 export const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const CLABE_18_REGEX = /^[0-9]{18}$/;
 
 export const PLACEHOLDER_PAYMENT_VALUES = {

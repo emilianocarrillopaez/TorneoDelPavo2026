@@ -1,7 +1,13 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sponsor } from '../types/tournament';
-import { safeHttpUrl } from '../utils/tournamentUtils';
+import { Sponsor, TournamentConfig } from '../types/tournament';
+import {
+  computePrizesTotals,
+  formatCurrencyMXN,
+  resolvePrizes,
+  safeHttpUrl,
+} from '../utils/tournamentUtils';
+import { CONVOCATORIA_IMAGE_PATH } from '../constants/tournament';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   ExternalLink,
@@ -17,6 +23,7 @@ import {
 
 interface SponsorsCarouselProps {
   sponsors: Sponsor[];
+  config?: Pick<TournamentConfig, 'premios'>;
 }
 
 const AUTOPLAY_MS = 4200;
@@ -77,7 +84,11 @@ const slideVariants = {
   }),
 };
 
-export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors }) => {
+export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors, config }) => {
+  const prizeTotals = useMemo(
+    () => (config ? computePrizesTotals(resolvePrizes(config)) : null),
+    [config]
+  );
   const prefersReducedMotion = useMemo(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -210,7 +221,11 @@ export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors }) 
             PATROCINADORES OFICIALES
           </h2>
           <p className="mt-2 text-emerald-200 text-sm sm:text-base">
-            Gracias al respaldo del comercio local y los amigos del ajedrez en Durango que hacen posible más de $10,000 en premios.
+            Gracias al respaldo del comercio local y los amigos del ajedrez en Durango que hacen posible{' '}
+            {prizeTotals && prizeTotals.total !== null
+              ? `${formatCurrencyMXN(prizeTotals.total)} en premios`
+              : 'esta premiación'}
+            .
           </p>
         </div>
 
@@ -522,7 +537,7 @@ export const SponsorsCarousel: React.FC<SponsorsCarouselProps> = ({ sponsors }) 
 
             <div className="bg-white rounded-xl overflow-hidden p-2">
               <img
-                src="/img/convocatoria.webp"
+                src={CONVOCATORIA_IMAGE_PATH}
                 alt="Convocatoria Oficial y Patrocinadores Torneo del Pavo 2026"
                 width={1080}
                 height={1398}

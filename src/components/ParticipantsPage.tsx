@@ -2,7 +2,11 @@ import React from 'react';
 import { TournamentConfig, normalizeCategory } from '../types/tournament';
 import { useAuth } from '../context/AuthContext';
 import { useParticipants } from '../hooks/useParticipants';
-import { shouldShowPublicCounter } from '../utils/tournamentUtils';
+import {
+  resolveAgeLimits,
+  resolveSchedule,
+  shouldShowPublicCounter,
+} from '../utils/tournamentUtils';
 import {
   Users,
   Search,
@@ -56,6 +60,8 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
     handleExportCSV,
   } = useParticipants(config, isAdmin, actorName, isAdmin);
   const showCounters = isAdmin || shouldShowPublicCounter(config);
+  const limits = resolveAgeLimits(config);
+  const schedule = resolveSchedule(config);
 
   return (
     <div className="min-h-screen bg-[#072012] text-slate-100 py-6 px-4 sm:px-6 lg:px-8">
@@ -167,12 +173,12 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
           </h2>
 
           <p className="mt-2 text-emerald-200 text-xs sm:text-sm max-w-2xl mx-auto font-round">
-            {config.fecha} · {config.hora} · {config.lugar}. Consulta tu folio, estatus de confirmación y categoría oficial.
+            {config.fecha} · {schedule.singleLine} · {config.lugar}. Consulta tu folio, estatus de confirmación y categoría oficial.
           </p>
 
           {/* Quick Metrics Cards (solo cuando contador público está visible o en sesión admin) */}
           {showCounters && (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mt-6 text-left">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mt-6 text-left">
               <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
                 <span className="text-[10px] uppercase font-bold text-emerald-400 block">
                   Total Inscritos
@@ -204,8 +210,17 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
               </div>
 
               <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
+                <span className="text-[10px] uppercase font-bold text-sky-300 block">
+                  ♟ Infantil (≤ {limits.edadMaxInfantil})
+                </span>
+                <span className="font-festive text-2xl text-sky-200 font-bold block mt-0.5 tabular-nums">
+                  {summary.totalInfantil}
+                </span>
+              </div>
+
+              <div className="bg-[#072012]/90 p-3.5 rounded-2xl border border-emerald-700/80">
                 <span className="text-[10px] uppercase font-bold text-emerald-400 block">
-                  ♞ Juvenil (≤ 18)
+                  ♞ Juvenil ({limits.edadMaxInfantil + 1}–{limits.edadMaxJuvenil})
                 </span>
                 <span className="font-festive text-2xl text-white font-bold block mt-0.5 tabular-nums">
                   {summary.totalJuvenil}
@@ -263,7 +278,10 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
               className="bg-emerald-950 text-emerald-200 border border-emerald-700 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-400"
             >
               <option value="Todas">Todas las categorías</option>
-              <option value="Juvenil">Juvenil (18 o menos)</option>
+              <option value="Infantil">Infantil ({limits.edadMaxInfantil} años o menos)</option>
+              <option value="Juvenil">
+                Juvenil ({limits.edadMaxInfantil + 1} a {limits.edadMaxJuvenil} años)
+              </option>
               <option value="Libre">Libre (Ranqueados y Aficionados)</option>
             </select>
 
@@ -371,7 +389,9 @@ export const ParticipantsPage: React.FC<ParticipantsPageProps> = ({
                           <div className="flex flex-col gap-1 items-start">
                             <span
                               className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                                normalizedCat === 'Juvenil'
+                                normalizedCat === 'Infantil'
+                                  ? 'bg-sky-800/80 text-sky-200 border-sky-500/60'
+                                  : normalizedCat === 'Juvenil'
                                   ? 'bg-emerald-800/80 text-emerald-200 border-emerald-600'
                                   : 'bg-amber-400/20 text-yellow-300 border-amber-400/40'
                               }`}

@@ -157,3 +157,16 @@ Por diseño de privacidad, aunque cualquier visitante con el enlace puede consul
 2. En `scripts/generate-seo-files.mjs`, vuelve a incluir `Allow: /participantes` en `robots.txt` y la entrada `<url>` de `/participantes` en `sitemap.xml`.
 3. Ejecuta `bun run build` y sube el cambio a la rama `main` para redesplegar en Cloudflare Workers.
 
+---
+
+## 12. Horarios, edades máximas, tabla de premios y revisión de categorías
+
+Desde la actualización de la convocatoria (**Torneo del Pavo 2026**):
+
+- **Horarios (entrada e inicio):** en **Convocatoria**, ajusta **Hora de entrada** y **Inicio 1.ª ronda**. Si ambos coinciden (por ejemplo, `16:00`), la página muestra una sola línea (*«Hora de entrada e inicio: 4:00 p.m.»*). Si difieren, muestra ambas líneas por separado. La cuenta regresiva toma la hora de entrada.
+- **Categorías y edades máximas:** edita **Edad máx. Infantil** (`3–17`, por defecto `12`) y **Edad máx. Juvenil** (`4–18`, por defecto `18`, siempre mayor que Infantil). Al guardar, el sistema recalcula automáticamente las fechas de corte para la fecha del torneo. Los jugadores con Elo FIDE deben registrarse en **Libre** sin importar su edad, y los menores de 18 años requieren nombre y autorización de tutor en las tres categorías.
+- **Tabla de premiación estructurada:** edita los montos y el tipo (**`efectivo`** o **`en premios`**) de cada lugar en **Infantil**, **Juvenil** y **Libre**. El total general (por defecto **`$12,000`**: `$2,500 en efectivo` + `$9,500 en premios`) y los subtotales se calculan automáticamente; si falta algún monto, el total se oculta hasta completarlo. El campo de texto antiguo de premiación quedó oculto para evitar discrepancias.
+- **Botón «Aplicar nueva convocatoria»:** dentro de **Convocatoria**, muestra una comparativa entre lo guardado actualmente en Firestore y los valores oficiales nuevos (horario `4:00 p.m.`, edades `12`/`18`, fechas de corte y premios por `$12,000`). Al confirmar, actualiza solo esos campos **sin tocar** CLABE, banco, titular, WhatsApp, cupo ni interruptores de pago o contador. Es seguro presionarlo solo una vez tras publicar la actualización.
+- **Pestaña «Revisar categorías» (en *Inscritos y Recibos*):** lista únicamente a los inscritos activos en **Infantil** o **Juvenil** cuya edad ya no coincide con los límites vigentes (la categoría **Libre** admite cualquier edad y nunca se marca). Ningún registro se cambia solo: presiona **Cambiar a Infantil / Juvenil / Libre** en cada caso que desees reclasificar manualmente (se actualizan tanto el padrón privado como el público y queda huella en el historial).
+
+

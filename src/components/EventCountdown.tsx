@@ -65,7 +65,7 @@ const TimeTile: React.FC<TimeTileProps> = ({ value, label, highlight, reduceMoti
 export const EventCountdown: React.FC<EventCountdownProps> = ({
   targetIso,
   fechaLabel = 'Sábado 19 de diciembre de 2026',
-  horaLabel = '16:00 hrs',
+  horaLabel = 'Hora de entrada e inicio: 4:00 p.m.',
   calendarUrl,
   icsDataUri,
 }) => {

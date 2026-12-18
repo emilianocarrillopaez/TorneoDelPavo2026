@@ -1,5 +1,10 @@
 import { Participant, TournamentConfig, normalizeCategory } from '../types/tournament';
-import { cleanAcademia, formatWhatsAppUrl, getPaymentMethodLabel } from './tournamentUtils';
+import {
+  cleanAcademia,
+  formatWhatsAppUrl,
+  getPaymentMethodLabel,
+  resolveSchedule,
+} from './tournamentUtils';
 import { evaluatePaymentConfig } from './paymentConfig';
 
 export const CONSTANCIA_SEMIAUTO_EXPLANATION =
@@ -57,31 +62,33 @@ export function normalizePdfSafeText(value: string | undefined | null): string {
 
 export function buildParticipantConstanciaWhatsAppText(
   participant: Pick<Participant, 'folio' | 'nombre' | 'categoria' | 'estatusPago' | 'metodoPago'>,
-  config: Pick<TournamentConfig, 'titulo' | 'fecha' | 'hora' | 'lugar'>
+  config: Pick<TournamentConfig, 'titulo' | 'fecha' | 'hora' | 'horaEntrada' | 'lugar'>
 ): string {
   const estado = getConstanciaStatusLabel(participant);
+  const schedule = resolveSchedule(config);
   return [
     `Constancia de registro — ${config.titulo || 'Torneo del Pavo 2026'}`,
     `Folio: ${participant.folio}`,
     `Participante: ${participant.nombre}`,
     `Categoría: ${normalizeCategory(participant.categoria)}`,
     `Estado: ${estado}`,
-    `Cita: ${config.fecha} · ${config.hora} · ${config.lugar}`,
+    `Cita: ${config.fecha} · ${schedule.singleLine} · ${config.lugar}`,
   ].join('\n');
 }
 
 export function buildAdminConstanciaWhatsAppText(
   participant: Pick<Participant, 'folio' | 'nombre' | 'categoria' | 'estatusPago' | 'metodoPago'>,
-  config: Pick<TournamentConfig, 'titulo' | 'club' | 'fecha' | 'hora' | 'lugar'>
+  config: Pick<TournamentConfig, 'titulo' | 'club' | 'fecha' | 'hora' | 'horaEntrada' | 'lugar'>
 ): string {
   const estado = getConstanciaStatusLabel(participant);
+  const schedule = resolveSchedule(config);
   return [
     `¡Hola ${participant.nombre}!`,
     `Aquí tienes los datos de tu constancia de registro para ${config.titulo || 'Torneo del Pavo 2026'} (${config.club || 'Club de Ajedrez Don Gonzalo'}):`,
     `• Folio: ${participant.folio}`,
     `• Categoría: ${normalizeCategory(participant.categoria)}`,
     `• Estado actual: ${estado}`,
-    `• Fecha y hora: ${config.fecha} · ${config.hora}`,
+    `• Fecha y hora: ${config.fecha} · ${schedule.singleLine}`,
     `• Lugar: ${config.lugar}`,
     'Si ya descargamos el PDF de tu constancia, te lo adjunto enseguida.',
   ].join('\n');
@@ -150,8 +157,9 @@ function drawConstanciaPage(
   doc.setTextColor(209, 250, 229);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);
+  const schedule = resolveSchedule(config);
   const eventMetaLine = normalizePdfSafeText(
-    `${config.fecha || ''} · ${config.hora || ''}`
+    `${config.fecha || ''} · ${schedule.singleLine}`
   );
   doc.text(eventMetaLine, pageWidth / 2, 43.5, { align: 'center' });
 

@@ -1,6 +1,8 @@
 import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import {
   Participant,
+  TOURNAMENT_CATEGORIES,
+  TournamentCategory,
   TournamentConfig,
   WaitlistEntry,
   normalizeCategory,
@@ -30,6 +32,7 @@ import {
   buildAdminReceiptLink,
   formatWhatsAppUrl,
   findPossibleDuplicates,
+  findCategoryMismatches,
   PRIVACY_NOTICE_VERSION,
   cleanAcademia,
   normalizePersonName,
@@ -101,7 +104,7 @@ interface AdminParticipantsTabProps {
   onModalOpenChange?: (isOpen: boolean) => void;
 }
 
-type SubView = 'activos' | 'espera' | 'papelera' | 'estadisticas';
+type SubView = 'activos' | 'espera' | 'papelera' | 'revisar' | 'estadisticas';
 
 type ConfirmActionState =
   | { kind: 'soft_delete'; participant: Participant }
@@ -166,6 +169,7 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
   const [showReleaseKeyModal, setShowReleaseKeyModal] = useState(false);
   const [confirmAction, setConfirmAction] = useState<ConfirmActionState>(null);
   const [saving, setSaving] = useState(false);
+  const [reclassifyingId, setReclassifyingId] = useState<string | null>(null);
   const [batchProgress, setBatchProgress] = useState<{ processed: number; total: number } | null>(
     null
   );
@@ -236,6 +240,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
   const duplicatesMap = useMemo(
     () => findPossibleDuplicates(activeParticipants),
     [activeParticipants]
+  );
+
+  const categoryMismatches = useMemo(
+    () => findCategoryMismatches(activeParticipants, config),
+    [activeParticipants, config]
   );
 
   const summary = useMemo(
@@ -366,6 +375,27 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
       onNotify(`Pago en efectivo confirmado para ${p.nombre}.`, 'success');
     } catch {
       onNotify('No se pudo confirmar el pago en efectivo.', 'error');
+    }
+  };
+
+  const handleReclassifyParticipant = async (
+    participant: Participant,
+    nextCategory: TournamentCategory
+  ) => {
+    if (!participant.id) return;
+    setReclassifyingId(participant.id);
+    try {
+      await updateParticipant(
+        participant.id,
+        { categoria: nextCategory },
+        actorName,
+        config.fechaIso
+      );
+      onNotify(`${participant.nombre} actualizado manualmente a ${nextCategory}.`, 'success');
+    } catch {
+      onNotify('No se pudo actualizar la categoría del participante.', 'error');
+    } finally {
+      setReclassifyingId(null);
     }
   };
 
@@ -838,6 +868,24 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           <button
             type="button"
             role="tab"
+            aria-selected={subView === 'revisar'}
+            data-testid="admin-tab-revisar-categorias"
+            onClick={() => setSubView('revisar')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+              subView === 'revisar'
+                ? 'bg-amber-400 text-emerald-950'
+                : categoryMismatches.length > 0
+                  ? 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/30 border border-amber-400/50'
+                  : 'bg-emerald-950 text-emerald-200 hover:bg-emerald-900 border border-emerald-800'
+            }`}
+          >
+            <AlertTriangle size={13} />
+            <span>Revisar categorías ({categoryMismatches.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
             aria-selected={subView === 'estadisticas'}
             onClick={() => setSubView('estadisticas')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
@@ -852,6 +900,25 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          {categoryMismatches.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSubView('revisar')}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-bold border cursor-pointer ${
+                subView === 'revisar'
+                  ? 'bg-amber-400 text-emerald-950 border-amber-200'
+                  : 'bg-amber-500/20 text-amber-200 border-amber-400/50 hover:bg-amber-500/30'
+              }`}
+            >
+              <AlertTriangle size={12} />
+              <span>
+                {categoryMismatches.length}{' '}
+                {categoryMismatches.length === 1
+                  ? 'categoría por revisar'
+                  : 'categorías por revisar'}
+              </span>
+            </button>
+          )}
           {missingPublicCount > 0 && (
             <span className="bg-amber-500/20 text-amber-200 border border-amber-400/50 px-2.5 py-1 rounded-full font-bold">
               Faltan {missingPublicCount} en padrón público
@@ -876,6 +943,125 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
           )}
         </div>
       </div>
+
+      {subView === 'revisar' && (
+        <div
+          className="bg-[#092b1a] rounded-2xl border border-emerald-800 p-4 sm:p-5 space-y-4"
+          data-testid="admin-review-categories-panel"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-emerald-800/80 pb-3">
+            <div>
+              <h3 className="font-festive text-lg text-yellow-300">
+                Revisión manual de categorías por edad
+              </h3>
+              <p className="text-xs text-emerald-200 mt-0.5">
+                Aquí aparecen únicamente los inscritos activos cuya categoría actual no coincide con
+                los límites vigentes de <strong>Infantil</strong> o <strong>Juvenil</strong>. Los
+                cambios son siempre manuales (ningún registro se modifica automáticamente). La
+                categoría <strong>Libre</strong> admite cualquier edad y nunca se marca.
+              </p>
+            </div>
+            <span className="text-xs font-bold px-3 py-1 rounded-xl bg-emerald-950 border border-emerald-700 text-amber-200 self-start sm:self-center whitespace-nowrap">
+              {categoryMismatches.length}{' '}
+              {categoryMismatches.length === 1 ? 'caso' : 'casos'}
+            </span>
+          </div>
+
+          {categoryMismatches.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center py-10 px-4 bg-emerald-950/50 rounded-xl border border-emerald-800/70">
+              <CheckCircle2 size={28} className="text-emerald-400 mb-2" aria-hidden="true" />
+              <p className="text-sm font-bold text-white">
+                Todas las categorías coinciden con la edad vigente
+              </p>
+              <p className="text-xs text-emerald-300 mt-1 max-w-md">
+                No se detectaron participantes activos en Infantil o Juvenil fuera de su rango de
+                edad para la fecha del torneo.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-emerald-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-emerald-950 text-emerald-300 uppercase text-[10px] tracking-wide border-b border-emerald-800">
+                  <tr>
+                    <th className="px-3 py-2.5">Folio</th>
+                    <th className="px-3 py-2.5">Participante</th>
+                    <th className="px-3 py-2.5">Edad</th>
+                    <th className="px-3 py-2.5">Actual</th>
+                    <th className="px-3 py-2.5">Sugerida</th>
+                    <th className="px-3 py-2.5">Motivo</th>
+                    <th className="px-3 py-2.5 text-right">Acción manual</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-emerald-800/60">
+                  {categoryMismatches.map((item) => {
+                    const isBusy = reclassifyingId === item.participant.id;
+                    return (
+                      <tr
+                        key={item.participant.id || item.participant.folio}
+                        className="hover:bg-emerald-900/35"
+                      >
+                        <td className="px-3 py-3 font-mono font-bold text-amber-300 whitespace-nowrap">
+                          {item.participant.folio || 'S/F'}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className="font-bold text-white block">
+                            {item.participant.nombre}
+                          </span>
+                          <span className="text-[10px] text-emerald-400 font-mono block">
+                            Nac: {item.participant.fechaNacimiento}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-emerald-100 font-bold whitespace-nowrap">
+                          {item.age} años
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-md bg-red-500/20 text-red-200 border border-red-400/40 font-bold">
+                            {item.currentCategory}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-bold border ${
+                              item.suggestedCategory === 'Infantil'
+                                ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
+                                : item.suggestedCategory === 'Juvenil'
+                                  ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40'
+                                  : 'bg-amber-500/20 text-amber-200 border-amber-400/40'
+                            }`}
+                          >
+                            {item.suggestedCategory}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 text-emerald-200 max-w-xs">{item.reason}</td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            disabled={isBusy || !item.participant.id}
+                            onClick={() =>
+                              void handleReclassifyParticipant(
+                                item.participant,
+                                item.suggestedCategory
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-emerald-950 font-bold px-3 py-1.5 rounded-xl text-xs cursor-pointer"
+                          >
+                            {isBusy ? (
+                              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                            ) : (
+                              <RefreshCw size={13} aria-hidden="true" />
+                            )}
+                            <span>Cambiar a {item.suggestedCategory}</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {subView === 'estadisticas' && (
         <AdminStatsView participants={activeParticipants} waitlist={waitlist} config={config} />
@@ -909,8 +1095,11 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                 className="bg-emerald-950 border border-emerald-700 rounded-xl px-2.5 py-2 text-xs text-emerald-200 focus:outline-none focus:border-amber-400"
               >
                 <option value="Todas">Todas cat.</option>
-                <option value="Juvenil">Juvenil</option>
-                <option value="Libre">Libre</option>
+                {TOURNAMENT_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
 
               <select
@@ -1240,7 +1429,17 @@ export const AdminParticipantsTab: React.FC<AdminParticipantsTabProps> = ({
                             </span>
                           </td>
                           <td className="px-3 py-3">
-                            <span className="font-bold text-amber-200 block">{normCat}</span>
+                            <span
+                              className={`font-bold block ${
+                                normCat === 'Infantil'
+                                  ? 'text-sky-300'
+                                  : normCat === 'Juvenil'
+                                    ? 'text-emerald-300'
+                                    : 'text-amber-200'
+                              }`}
+                            >
+                              {normCat}
+                            </span>
                             <span className="text-[10px] text-emerald-300">
                               {age !== null ? `${age} años` : p.fechaNacimiento}
                               {p.esAficionado ? ' · ★ Afic.' : ''}

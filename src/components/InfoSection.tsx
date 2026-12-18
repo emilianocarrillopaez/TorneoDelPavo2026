@@ -18,8 +18,14 @@ import {
   buildGoogleCalendarUrl,
   buildEventIcsDataUri,
   shouldShowPublicCounter,
+  resolveSchedule,
+  resolvePrizes,
+  computePrizesTotals,
+  formatCurrencyMXN,
+  formatPrizeSlot,
 } from '../utils/tournamentUtils';
 import { copyTextSafely, isPlaceholderPaymentConfig } from '../utils/paymentConfig';
+import { PrizesTable } from './PrizesTable';
 
 interface InfoSectionProps {
   config: TournamentConfig;
@@ -42,6 +48,10 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
   }, []);
 
   const showCounter = shouldShowPublicCounter(config);
+  const schedule = resolveSchedule(config);
+  const premios = resolvePrizes(config);
+  const prizeTotals = computePrizesTotals(premios);
+  const libreFirstLabel = formatPrizeSlot(premios.libre.primero);
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
   const safeMapUrl = safeHttpUrl(config.mapaUrl) || 'https://maps.app.goo.gl/9MjG7qHJstVC2MCc6';
   const googleCalendarUrl = buildGoogleCalendarUrl(config);
@@ -128,12 +138,21 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
               </a>
               <h3 className="font-festive text-xl text-yellow-300 mb-2">Fecha & Hora</h3>
               <p className="text-white font-semibold text-base mb-1">{config.fecha}</p>
-              <div className="flex items-center gap-1.5 text-amber-300 font-bold text-sm mb-2">
-                <Clock size={16} className="text-amber-400" aria-hidden="true" />
-                <span>{config.hora}</span>
+              <div className="flex items-start gap-1.5 text-amber-300 font-bold text-sm mb-2">
+                <Clock size={16} className="text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <span className="block">{schedule.primaryLine}</span>
+                  {schedule.secondaryLine && (
+                    <span className="block text-emerald-100 text-xs mt-0.5">
+                      {schedule.secondaryLine}
+                    </span>
+                  )}
+                </div>
               </div>
               <p className="text-emerald-300/80 text-xs leading-relaxed">
-                Confirmación de asistencia a partir de las 15:30 hrs. Ronda 1 arranca en punto a las 16:00 hrs (4:00 PM).
+                {schedule.isSameTime
+                  ? `Llegada y arranque puntual de la primera ronda a las ${schedule.horaEntradaLabel}.`
+                  : `Confirmación de asistencia desde las ${schedule.horaEntradaLabel}; la primera ronda arranca a las ${schedule.horaInicioLabel}.`}
               </p>
             </div>
             <div className="mt-4 space-y-2">
@@ -187,10 +206,20 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
                 <Award size={26} aria-hidden="true" />
               </div>
               <h3 className="font-festive text-xl text-yellow-300 mb-2">Premiación</h3>
-              <div className="text-2xl font-festive text-yellow-300 mb-1">+ $10,000 MXN</div>
+              <div className="text-2xl font-festive text-yellow-300 mb-1">
+                {prizeTotals.total !== null
+                  ? `${formatCurrencyMXN(prizeTotals.total)} MXN`
+                  : 'Por categoría'}
+              </div>
               <p className="text-emerald-200 text-xs sm:text-sm leading-relaxed mb-2">
-                Bolsa en premios y certificados de regalo, más{' '}
-                <strong className="text-white">$2,500 en efectivo</strong> al 1.er lugar.
+                {libreFirstLabel ? (
+                  <>
+                    Incluye <strong className="text-white">{libreFirstLabel}</strong> al 1.er lugar
+                    de la categoría Libre y premios en especie o tarjetas de regalo.
+                  </>
+                ) : (
+                  'Premios en especie, tarjetas de regalo y efectivo por categoría.'
+                )}
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-amber-400/10 border border-amber-400/30 flex items-center justify-between text-xs">
@@ -206,6 +235,22 @@ export const InfoSection: React.FC<InfoSectionProps> = ({
               </span>
             </div>
           </div>
+        </div>
+
+        {/* Compact Prize Summary Table */}
+        <div className="mb-12">
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-3">
+            <h3 className="font-festive text-xl sm:text-2xl text-yellow-300">
+              Resumen de premiación por categoría
+            </h3>
+            <a
+              href="#premiacion"
+              className="text-xs font-bold text-amber-300 hover:text-amber-200 underline w-fit"
+            >
+              Ver detalles y premios especiales →
+            </a>
+          </div>
+          <PrizesTable config={config} compact />
         </div>
 
         {/* Detailed Payment Instructions Box */}

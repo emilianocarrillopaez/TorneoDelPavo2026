@@ -48,9 +48,14 @@ import {
   sanitizeReceiptFileName,
 } from '../utils/receiptUtils';
 import {
+  NewConvocatoriaMigrationPayload,
+  buildEventIsoWithTime,
+  buildNewConvocatoriaMigrationPayload,
   buildParticipantNames,
   buildRestoredTournamentConfig,
   generateSecureFolio,
+  isNewConvocatoriaAlreadyApplied,
+  resolveAgeLimits,
   toPublicParticipantPayload,
   normalizeEmailKey,
   normalizeTournamentConfig,
@@ -63,6 +68,7 @@ import {
   validateAcademia,
   cleanEfectivoRecibidoPor,
   validateEfectivoRecibidoPor,
+  extractTimeHHmm,
 } from '../utils/tournamentUtils';
 import { classifyAndFormatError } from '../utils/errorMessages';
 import { isPlaceholderPaymentConfig } from '../utils/paymentConfig';
@@ -708,10 +714,12 @@ export function subscribeToConfig(
     docRef,
     (snapshot) => {
       if (snapshot.exists()) {
+        const rawDoc = snapshot.data() as Partial<TournamentConfig>;
+        const { horaEntrada: _defaultHoraEntrada, ...defaultBase } = DEFAULT_CONFIG;
         onUpdate(
           normalizeTournamentConfig({
-            ...DEFAULT_CONFIG,
-            ...(snapshot.data() as Partial<TournamentConfig>),
+            ...defaultBase,
+            ...rawDoc,
           })
         );
       } else {
@@ -723,6 +731,18 @@ export function subscribeToConfig(
       if (onError) onError(error);
     }
   );
+}
+
+/**
+ * Lee el documento crudo de /configuracion/general (sin normalizar en memoria) para comparar diffs reales.
+ */
+export async function getRawTournamentConfig(): Promise<Partial<TournamentConfig> | null> {
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.CONFIG, CONFIG_DOC_ID));
+    return snap.exists() ? (snap.data() as Partial<TournamentConfig>) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, COLLECTIONS.CONFIG);
+  }
 }
 
 /**
@@ -739,14 +759,75 @@ export async function updateTournamentConfig(config: Partial<TournamentConfig>) 
     }
   }
 
-  if (typeof config.fechaIso === 'string' && config.fechaIso.trim()) {
-    const cutoffs = deriveAgeCutoffs(config.fechaIso);
+  let effectiveFechaIso =
+    typeof config.fechaIso === 'string' && config.fechaIso.trim()
+      ? config.fechaIso.trim()
+      : undefined;
+
+  if (typeof config.horaEntrada === 'string' && config.horaEntrada.trim()) {
+    const cleanEntrance = extractTimeHHmm(config.horaEntrada);
+    payload.horaEntrada = cleanEntrance;
+    if (effectiveFechaIso) {
+      effectiveFechaIso = buildEventIsoWithTime(effectiveFechaIso, cleanEntrance);
+      payload.fechaIso = effectiveFechaIso;
+    }
+  }
+
+  const shouldSyncCutoffs =
+    Boolean(effectiveFechaIso) ||
+    typeof config.edadMaxInfantil === 'number' ||
+    typeof config.edadMaxJuvenil === 'number';
+
+  if (shouldSyncCutoffs) {
+    const limits = resolveAgeLimits({
+      edadMaxInfantil: config.edadMaxInfantil,
+      edadMaxJuvenil: config.edadMaxJuvenil,
+    });
+    const cutoffs = deriveAgeCutoffs(
+      effectiveFechaIso || DEFAULT_EVENT_ISO,
+      limits.edadMaxInfantil,
+      limits.edadMaxJuvenil
+    );
     payload.fechaCorteMayoriaEdad = cutoffs.fechaCorteMayoriaEdad;
+    payload.fechaCorteInfantil = cutoffs.fechaCorteInfantil;
     payload.fechaCorteJuvenil = cutoffs.fechaCorteJuvenil;
   }
 
   try {
     await setDoc(docRef, payload, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.CONFIG);
+  }
+}
+
+/**
+ * Admin-only: aplica el parche mínimo e idempotente de la nueva convocatoria (horario, edades, cortes y premios)
+ * sin tocar CLABE, banco, titular, WhatsApp, cupo, inscripcionesAbiertas ni toggles de pago/contador.
+ */
+export async function applyNewConvocatoriaMigration(): Promise<{
+  alreadyApplied: boolean;
+  payload: NewConvocatoriaMigrationPayload;
+}> {
+  try {
+    const configRef = doc(db, COLLECTIONS.CONFIG, CONFIG_DOC_ID);
+    const snap = await getDoc(configRef);
+    const existing = snap.exists() ? (snap.data() as Partial<TournamentConfig>) : null;
+    const payload = buildNewConvocatoriaMigrationPayload(existing);
+
+    if (!existing) {
+      await setDoc(configRef, {
+        ...DEFAULT_CONFIG,
+        ...payload,
+        fechaLimiteTimestamp: Timestamp.fromDate(new Date(DEFAULT_CONFIG.fechaLimiteIso!)),
+      });
+      return { alreadyApplied: false, payload };
+    }
+
+    const alreadyApplied = isNewConvocatoriaAlreadyApplied(existing);
+    if (!alreadyApplied) {
+      await setDoc(configRef, payload, { merge: true });
+    }
+    return { alreadyApplied, payload };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, COLLECTIONS.CONFIG);
   }
@@ -769,6 +850,7 @@ export async function restoreDefaultConfigAndSponsors(): Promise<{
       await setDoc(configRef, {
         ...DEFAULT_CONFIG,
         fechaCorteMayoriaEdad: cutoffs.fechaCorteMayoriaEdad,
+        fechaCorteInfantil: cutoffs.fechaCorteInfantil,
         fechaCorteJuvenil: cutoffs.fechaCorteJuvenil,
         fechaLimiteTimestamp: Timestamp.fromDate(new Date(DEFAULT_CONFIG.fechaLimiteIso!)),
       });
@@ -940,7 +1022,11 @@ export async function updateParticipant(
             : 'Pago confirmado'
           : 'Pago revertido a pendiente'
       );
-    } else {
+    }
+    if (updates.categoria && normalizeCategory(updates.categoria) !== normalizeCategory(current.categoria)) {
+      changesDesc.push(`Categoría cambiada de ${current.categoria} a ${merged.categoria}`);
+    }
+    if (changesDesc.length === 0) {
       changesDesc.push('Datos actualizados');
     }
 

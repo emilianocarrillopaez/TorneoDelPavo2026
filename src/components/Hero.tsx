@@ -19,8 +19,14 @@ import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   buildEventIcsDataUri,
   buildGoogleCalendarUrl,
+  computePrizesTotals,
+  formatCurrencyMXN,
+  formatPrizeSlot,
+  resolvePrizes,
+  resolveSchedule,
   shouldShowPublicCounter,
 } from '../utils/tournamentUtils';
+import { CARTEL_IMAGE_PATH, CONVOCATORIA_IMAGE_PATH } from '../constants/tournament';
 
 interface HeroProps {
   config: TournamentConfig;
@@ -58,6 +64,10 @@ export const Hero: React.FC<HeroProps> = ({
   }, []);
 
   const showCounter = shouldShowPublicCounter(config);
+  const schedule = resolveSchedule(config);
+  const premios = resolvePrizes(config);
+  const prizeTotals = computePrizesTotals(premios);
+  const libreFirstLabel = formatPrizeSlot(premios.libre.primero);
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
   const percentFilled = Math.min(
     100,
@@ -145,13 +155,17 @@ export const Hero: React.FC<HeroProps> = ({
             <Gift size={28} className="text-yellow-300 shrink-0" aria-hidden="true" />
             <div className="text-left">
               <span className="text-[11px] font-bold uppercase tracking-wider text-amber-200 block">
-                Bolsa Acumulada
+                Total en Premios
               </span>
               <span className="font-festive text-2xl sm:text-3xl text-yellow-300 font-black block leading-none">
-                MÁS DE $10,000
+                {prizeTotals.total !== null
+                  ? formatCurrencyMXN(prizeTotals.total)
+                  : 'PREMIOS POR CATEGORÍA'}
               </span>
               <span className="text-[11px] text-amber-100/90">
-                En premios y tarjetas de regalo de patrocinadores
+                {prizeTotals.total !== null
+                  ? `Incluye ${formatCurrencyMXN(prizeTotals.totalEfectivo)} en efectivo y ${formatCurrencyMXN(prizeTotals.totalEnPremios)} en premios`
+                  : 'En premios y efectivo · Infantil, Juvenil y Libre'}
               </span>
             </div>
           </div>
@@ -160,13 +174,13 @@ export const Hero: React.FC<HeroProps> = ({
             <Trophy size={32} className="text-emerald-950 shrink-0" aria-hidden="true" />
             <div className="text-left">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-900 block">
-                Gran Premio Absoluto
+                Categoría Libre
               </span>
-              <span className="font-festive text-2xl sm:text-3xl text-emerald-950 font-black block leading-none">
-                $2,500 EN EFECTIVO
+              <span className="font-festive text-2xl sm:text-3xl text-emerald-950 font-black block leading-none uppercase">
+                {libreFirstLabel || 'Por definir'}
               </span>
               <span className="text-[11px] font-bold text-emerald-900">
-                Al 1.er Lugar del Torneo
+                Al 1.er lugar de la categoría Libre
               </span>
             </div>
           </div>
@@ -174,9 +188,9 @@ export const Hero: React.FC<HeroProps> = ({
 
         {/* Live Event Countdown Timer */}
         <EventCountdown
-          targetIso={config.fechaIso || '2026-12-19T16:00:00-06:00'}
+          targetIso={schedule.doorTimeIso}
           fechaLabel={config.fecha}
-          horaLabel={config.hora}
+          horaLabel={schedule.singleLine}
           calendarUrl={buildGoogleCalendarUrl(config)}
           icsDataUri={buildEventIcsDataUri(config)}
         />
@@ -203,8 +217,13 @@ export const Hero: React.FC<HeroProps> = ({
                   {config.fecha}
                 </span>
                 <span className="text-xs sm:text-sm font-bold text-emerald-800 block">
-                  {config.hora}
+                  {schedule.primaryLine}
                 </span>
+                {schedule.secondaryLine && (
+                  <span className="text-xs font-bold text-emerald-900 block">
+                    {schedule.secondaryLine}
+                  </span>
+                )}
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <a
                     href={buildGoogleCalendarUrl(config)}
@@ -263,7 +282,7 @@ export const Hero: React.FC<HeroProps> = ({
                   className="relative block w-full rounded-xl overflow-hidden cursor-pointer text-left"
                 >
                   <img
-                    src="/img/cartel-2026.webp"
+                    src={CARTEL_IMAGE_PATH}
                     alt="Cartel Oficial Torneo del Pavo 2026 - Santa Claus jugando ajedrez con el pavo navideño en Durango"
                     width={800}
                     height={1111}
@@ -464,7 +483,7 @@ export const Hero: React.FC<HeroProps> = ({
               <X size={20} />
             </button>
             <img
-              src="/img/cartel-2026.webp"
+              src={CARTEL_IMAGE_PATH}
               alt="Cartel Oficial del Torneo del Pavo 2026 en Durango"
               width={800}
               height={1111}
@@ -517,7 +536,7 @@ export const Hero: React.FC<HeroProps> = ({
 
             <div className="bg-white rounded-xl overflow-hidden shadow-inner">
               <img
-                src="/img/convocatoria.webp"
+                src={CONVOCATORIA_IMAGE_PATH}
                 alt="Convocatoria Oficial Carta Torneo del Pavo 2026"
                 width={1080}
                 height={1398}
@@ -529,7 +548,7 @@ export const Hero: React.FC<HeroProps> = ({
 
             <div className="mt-3 text-center">
               <a
-                href="/img/convocatoria.webp"
+                href={CONVOCATORIA_IMAGE_PATH}
                 download="Convocatoria_Torneo_del_Pavo_2026.webp"
                 target="_blank"
                 rel="noopener noreferrer"

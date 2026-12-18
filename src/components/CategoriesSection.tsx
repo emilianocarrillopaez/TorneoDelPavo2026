@@ -1,9 +1,16 @@
 import React, { useState } from 'react';
-import { TournamentCategory, TournamentConfig } from '../types/tournament';
+import {
+  PrizeCategoryKey,
+  TournamentCategory,
+  TournamentConfig,
+} from '../types/tournament';
 import {
   deriveAgeCutoffs,
   extractEventDateParts,
+  formatPrizeSlot,
   getDynamicCategoryDetails,
+  resolveAgeLimits,
+  resolvePrizes,
 } from '../utils/tournamentUtils';
 import { CheckCircle2, Award, HelpCircle, ArrowRight, Star } from 'lucide-react';
 
@@ -11,6 +18,12 @@ interface CategoriesSectionProps {
   config: TournamentConfig;
   onSelectCategory: (category: TournamentCategory) => void;
 }
+
+const PRIZE_KEY_BY_CATEGORY: Record<TournamentCategory, PrizeCategoryKey> = {
+  Infantil: 'infantil',
+  Juvenil: 'juvenil',
+  Libre: 'libre',
+};
 
 export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   config,
@@ -24,8 +37,14 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
   } | null>(null);
 
   const eventParts = extractEventDateParts(config.fechaIso);
-  const cutoffs = deriveAgeCutoffs(config.fechaIso);
-  const dynamicDetails = getDynamicCategoryDetails(config.fechaIso);
+  const limits = resolveAgeLimits(config);
+  const cutoffs = deriveAgeCutoffs(config.fechaIso, limits.edadMaxInfantil, limits.edadMaxJuvenil);
+  const dynamicDetails = getDynamicCategoryDetails(
+    config.fechaIso,
+    limits.edadMaxInfantil,
+    limits.edadMaxJuvenil
+  );
+  const premios = resolvePrizes(config);
 
   const calculateRecommendation = () => {
     const year = parseInt(testYear, 10);
@@ -42,16 +61,20 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
         reason:
           'Por reglamento oficial, las personas que cuenten con Elo FIDE deben inscribirse obligatoriamente en la categoría Libre (sin importar su edad) y no participan en la premiación de Mejor Aficionado.',
       });
-    } else if (approximateAge <= 18) {
+    } else if (approximateAge <= limits.edadMaxInfantil) {
+      setRecommendation({
+        category: 'Infantil',
+        reason: `Con aproximadamente ${approximateAge} años y sin Elo FIDE correspondes a la categoría Infantil (${limits.edadMaxInfantil} años o menos al ${cutoffs.eventDateSpanish}). También puedes optar por jugar en Libre si lo prefieres.`,
+      });
+    } else if (approximateAge <= limits.edadMaxJuvenil) {
       setRecommendation({
         category: 'Juvenil',
-        reason: `Con aproximadamente ${approximateAge} años y sin Elo FIDE calificas directamente para la categoría Juvenil (18 años o menos al ${cutoffs.eventDateSpanish}).`,
+        reason: `Con aproximadamente ${approximateAge} años y sin Elo FIDE correspondes a la categoría Juvenil (de ${limits.edadMaxInfantil + 1} a ${limits.edadMaxJuvenil} años al ${cutoffs.eventDateSpanish}).`,
       });
     } else {
       setRecommendation({
         category: 'Libre',
-        reason:
-          'Al ser mayor de 18 años sin rating oficial, compites en la categoría Libre y además calificas para el premio especial a Mejor Aficionado.',
+        reason: `Al ser mayor de ${limits.edadMaxJuvenil} años sin rating oficial, compites en la categoría Libre y además calificas para el premio especial a Mejor Aficionado.`,
       });
     }
   };
@@ -62,6 +85,27 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
     if (formElement) {
       formElement.scrollIntoView({ behavior: 'smooth' });
     }
+  };
+
+  const renderPrizeSummary = (category: TournamentCategory) => {
+    const catPrizes = premios[PRIZE_KEY_BY_CATEGORY[category]];
+    const first = formatPrizeSlot(catPrizes.primero) || 'Por definir';
+    const second = formatPrizeSlot(catPrizes.segundo) || 'Por definir';
+    const third = formatPrizeSlot(catPrizes.tercero) || 'Por definir';
+    return (
+      <ul className="text-[11px] text-emerald-100 pl-5 space-y-1 pt-1">
+        <li>
+          • <strong className={catPrizes.primero.tipo === 'efectivo' ? 'text-yellow-300' : 'text-white'}>1.er lugar:</strong>{' '}
+          {first}
+        </li>
+        <li>
+          • <strong className="text-white">2.º lugar:</strong> {second}
+        </li>
+        <li>
+          • <strong className="text-white">3.er lugar:</strong> {third}
+        </li>
+      </ul>
+    );
   };
 
   return (
@@ -76,21 +120,67 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
           </h2>
           <div className="w-24 h-1 bg-amber-400 mx-auto mt-3 rounded-full" />
           <p className="mt-3 text-emerald-200 text-sm sm:text-base font-round">
-            Encuentro amistoso y competitivo para jugadores de todas las edades y niveles.
+            Tres categorías abiertas para jugadores de todas las edades y niveles (edad cumplida al{' '}
+            {cutoffs.eventDateSpanish}).
           </p>
         </div>
 
         {/* Categories Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12 max-w-4xl mx-auto">
-          {/* Card 1: Juvenil */}
-          <div className="bg-[#0e3b26] rounded-3xl p-6 sm:p-8 border-2 border-emerald-600/40 hover:border-amber-400/80 transition-all duration-300 shadow-xl flex flex-col justify-between group hover:-translate-y-1">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12 max-w-6xl mx-auto">
+          {/* Card 1: Infantil */}
+          <div className="bg-[#0e3b26] rounded-3xl p-6 border-2 border-sky-500/40 hover:border-amber-400/80 transition-all duration-300 shadow-xl flex flex-col justify-between group hover:-translate-y-1">
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="text-4xl" aria-hidden="true">
-                  ♞
+                  {dynamicDetails.Infantil.icon}
                 </span>
-                <span className="text-xs font-bold px-3 py-1 rounded-full border bg-emerald-600/30 text-emerald-300 border-emerald-500/40">
-                  18 años o menos
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${dynamicDetails.Infantil.badgeColor}`}>
+                  {dynamicDetails.Infantil.subtitle}
+                </span>
+              </div>
+
+              <h3 className="font-festive text-2xl sm:text-3xl text-white group-hover:text-amber-300 transition-colors mb-2">
+                {dynamicDetails.Infantil.title}
+              </h3>
+
+              <p className="text-emerald-200 text-xs sm:text-sm leading-relaxed mb-5">
+                {dynamicDetails.Infantil.description}
+              </p>
+
+              <div className="bg-emerald-950/70 p-4 rounded-2xl border border-emerald-800 text-xs text-emerald-300 space-y-2">
+                <div className="flex items-center gap-2 text-amber-300 font-bold">
+                  <span aria-hidden="true">♟️</span>
+                  <span>Requisito y Premiación:</span>
+                </div>
+                <p className="text-emerald-200 pl-5">{dynamicDetails.Infantil.ageRequirement}</p>
+                {renderPrizeSummary('Infantil')}
+                <div className="text-[11px] text-emerald-200/90 pl-5 pt-1">
+                  • Regla oficial: jugadores con Elo FIDE deben inscribirse en Categoría Libre.
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-6">
+              <button
+                type="button"
+                onClick={() => handleApplyCategory('Infantil')}
+                className="w-full bg-sky-800/90 hover:bg-amber-400 hover:text-emerald-950 text-sky-100 font-bold py-3 px-4 rounded-xl text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+              >
+                <span>Inscribirme en Infantil</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {/* Card 2: Juvenil */}
+          <div className="bg-[#0e3b26] rounded-3xl p-6 border-2 border-emerald-600/40 hover:border-amber-400/80 transition-all duration-300 shadow-xl flex flex-col justify-between group hover:-translate-y-1">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <span className="text-4xl" aria-hidden="true">
+                  {dynamicDetails.Juvenil.icon}
+                </span>
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${dynamicDetails.Juvenil.badgeColor}`}>
+                  {dynamicDetails.Juvenil.subtitle}
                 </span>
               </div>
 
@@ -104,16 +194,12 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
               <div className="bg-emerald-950/70 p-4 rounded-2xl border border-emerald-800 text-xs text-emerald-300 space-y-2">
                 <div className="flex items-center gap-2 text-amber-300 font-bold">
-                  <span aria-hidden="true">♟️</span>
-                  <span>Requisito Oficial:</span>
+                  <span aria-hidden="true">♞</span>
+                  <span>Requisito y Premiación:</span>
                 </div>
-                <p className="text-emerald-200 pl-5">
-                  Tener {dynamicDetails.Juvenil.ageRequirement}
-                </p>
-                <div className="pt-1 text-[11px] text-amber-300 font-semibold pl-5">
-                  • Premiación a los primeros 3 lugares
-                </div>
-                <div className="text-[11px] text-emerald-200/90 pl-5">
+                <p className="text-emerald-200 pl-5">{dynamicDetails.Juvenil.ageRequirement}</p>
+                {renderPrizeSummary('Juvenil')}
+                <div className="text-[11px] text-emerald-200/90 pl-5 pt-1">
                   • Regla oficial: jugadores con Elo FIDE deben inscribirse en Categoría Libre.
                 </div>
               </div>
@@ -131,8 +217,8 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
             </div>
           </div>
 
-          {/* Card 2: Libre */}
-          <div className="bg-[#0e3b26] rounded-3xl p-6 sm:p-8 border-2 border-amber-500/50 hover:border-amber-400 transition-all duration-300 shadow-xl flex flex-col justify-between group hover:-translate-y-1 relative overflow-hidden">
+          {/* Card 3: Libre */}
+          <div className="bg-[#0e3b26] rounded-3xl p-6 border-2 border-amber-500/50 hover:border-amber-400 transition-all duration-300 shadow-xl flex flex-col justify-between group hover:-translate-y-1 relative overflow-hidden">
             <div className="absolute top-0 right-0 bg-gradient-to-l from-amber-400 to-yellow-500 text-emerald-950 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-bl-xl shadow">
               Categoría Principal
             </div>
@@ -140,9 +226,9 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
             <div>
               <div className="flex items-center justify-between mb-4">
                 <span className="text-4xl" aria-hidden="true">
-                  ♚
+                  {dynamicDetails.Libre.icon}
                 </span>
-                <span className="text-xs font-bold px-3 py-1 rounded-full border bg-amber-400/20 text-yellow-300 border-amber-400/40">
+                <span className={`text-xs font-bold px-3 py-1 rounded-full border ${dynamicDetails.Libre.badgeColor}`}>
                   Ranqueados & Aficionados
                 </span>
               </div>
@@ -160,23 +246,19 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                   <span aria-hidden="true">🏆</span>
                   <span>Premios y Reconocimientos:</span>
                 </div>
-                <ul className="text-emerald-200 pl-5 space-y-1">
+                <p className="text-emerald-200 pl-5">{dynamicDetails.Libre.ageRequirement}</p>
+                {renderPrizeSummary('Libre')}
+                <ul className="text-[11px] text-emerald-200 pl-5 space-y-1 pt-1">
                   <li>
-                    • <strong className="text-yellow-300">$2,500 MXN en efectivo</strong>{' '}
-                    garantizados para el 1.er Lugar.
-                  </li>
-                  <li>• Premiación a los primeros 3 lugares de la categoría.</li>
-                  <li>
-                    • Premio especial a la{' '}
-                    <strong className="text-pink-300">Mejor Femenil</strong>.
-                  </li>
-                  <li>
-                    • <strong className="text-amber-200">Jugadores con Elo FIDE:</strong> deben
-                    inscribirse obligatoriamente en Categoría Libre (de cualquier edad).
+                    • Premio especial a la <strong className="text-pink-300">Mejor Femenil</strong>.
                   </li>
                   <li>
                     • Premio especial al{' '}
                     <strong className="text-amber-300">Mejor Aficionado</strong> (sin Elo FIDE).
+                  </li>
+                  <li>
+                    • <strong className="text-amber-200">Jugadores con Elo FIDE:</strong> deben
+                    inscribirse obligatoriamente aquí (sin importar su edad).
                   </li>
                 </ul>
               </div>
@@ -188,7 +270,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 onClick={() => handleApplyCategory('Libre')}
                 className="w-full bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-emerald-950 font-black py-3 px-4 rounded-xl text-sm transition-all duration-200 flex items-center justify-center gap-2 shadow-lg cursor-pointer"
               >
-                <span>Inscribirme en Categoría Libre</span>
+                <span>Inscribirme en Libre</span>
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
@@ -223,7 +305,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 ¿Tienes dudas sobre qué categoría elegir?
               </h4>
               <p className="text-xs text-emerald-300">
-                Ingresa tu año de nacimiento y te indicamos tu categoría reglamentaria al{' '}
+                Ingresa tu año de nacimiento y te indicamos tu categoría reglamentaria aproximada al{' '}
                 {cutoffs.eventDateSpanish}:
               </p>
             </div>
@@ -241,7 +323,7 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
                 id="category-helper-year"
                 type="number"
                 inputMode="numeric"
-                placeholder="Ej. 2010"
+                placeholder="Ej. 2012"
                 min={1920}
                 max={eventParts.year}
                 value={testYear}
@@ -252,9 +334,9 @@ export const CategoriesSection: React.FC<CategoriesSectionProps> = ({
 
             <div className="sm:col-span-4">
               <span className="text-xs text-emerald-200 block mb-1 font-medium">
-                ¿Tienes rating FIDE/FENAMAC?
+                ¿Tienes Elo FIDE oficial?
               </span>
-              <div className="flex gap-2" role="group" aria-label="¿Tienes rating FIDE/FENAMAC?">
+              <div className="flex gap-2" role="group" aria-label="¿Tienes Elo FIDE oficial?">
                 <button
                   type="button"
                   onClick={() => setHasRating(false)}

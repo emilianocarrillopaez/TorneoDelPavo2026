@@ -1,5 +1,11 @@
 import React, { useState, useRef } from 'react';
-import { TournamentCategory, TournamentConfig, DEFAULT_CONFIG } from '../types/tournament';
+import {
+  PrizeCategoryKey,
+  TOURNAMENT_CATEGORIES,
+  TournamentCategory,
+  TournamentConfig,
+  DEFAULT_CONFIG,
+} from '../types/tournament';
 import { RegistrationSuccessModal } from './RegistrationSuccessModal';
 import { PrivacyNoticeModal } from './PrivacyNoticeModal';
 import { useRegistrationForm } from '../hooks/useRegistrationForm';
@@ -12,7 +18,11 @@ import {
   computeCountdown,
   deriveAgeCutoffs,
   extractEventDateParts,
+  formatPrizeSlot,
   formatWhatsAppUrl,
+  getDynamicCategoryDetails,
+  resolveAgeLimits,
+  resolvePrizes,
 } from '../utils/tournamentUtils';
 import {
   AlertCircle,
@@ -68,7 +78,15 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
     ''
   ).trim();
   const eventParts = extractEventDateParts(config.fechaIso);
-  const cutoffs = deriveAgeCutoffs(config.fechaIso);
+  const limits = resolveAgeLimits(config);
+  const cutoffs = deriveAgeCutoffs(config.fechaIso, limits.edadMaxInfantil, limits.edadMaxJuvenil);
+  const dynamicDetails = getDynamicCategoryDetails(
+    config.fechaIso,
+    limits.edadMaxInfantil,
+    limits.edadMaxJuvenil
+  );
+  const premios = resolvePrizes(config);
+  const libreFirstLabel = formatPrizeSlot(premios.libre.primero);
 
   const {
     formData,
@@ -93,8 +111,11 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
     effectiveMethod,
     calculatedAge,
     isMinor,
+    suggestedCategory,
     progressPercent,
     handleCopyClabe,
+    handleBirthdateChange,
+    handleSelectCategory,
     handleSelectPaymentMethod,
     handleReceiptSelected,
     handleRemoveReceipt,
@@ -385,7 +406,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 )}
               </div>
               <span className="text-xs text-emerald-300 block mb-3 font-normal">
-                Indispensable para validar categoría Juvenil (18 años o menos al {cutoffs.eventDateSpanish})
+                Indispensable para validar Infantil ({limits.edadMaxInfantil} años o menos) y
+                Juvenil ({limits.edadMaxInfantil + 1} a {limits.edadMaxJuvenil} años) al{' '}
+                {cutoffs.eventDateSpanish}.
               </span>
 
               <input
@@ -397,7 +420,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 aria-invalid={Boolean(errors.fechaNacimiento)}
                 aria-describedby={errors.fechaNacimiento ? 'error-bday' : undefined}
                 value={formData.fechaNacimiento}
-                onChange={(e) => setFormData({ ...formData, fechaNacimiento: e.target.value })}
+                onChange={(e) => handleBirthdateChange(e.target.value)}
                 className="w-full sm:w-64 bg-emerald-950/80 text-white placeholder-emerald-500 border border-emerald-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-amber-400"
               />
 
@@ -596,75 +619,82 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 aria-invalid={Boolean(errors.categoria)}
                 aria-describedby={errors.categoria ? 'error-categoria' : undefined}
               >
-                <div
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
-                    formData.tieneEloFide
-                      ? 'bg-emerald-950/35 border-emerald-900 text-emerald-400 opacity-60 cursor-not-allowed'
-                      : formData.categoria === 'Juvenil'
-                      ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
-                      : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
-                  }`}
-                >
-                  <input
-                    id="reg-cat-juvenil"
-                    type="radio"
-                    name="categoria"
-                    value="Juvenil"
-                    disabled={formData.tieneEloFide}
-                    checked={formData.categoria === 'Juvenil'}
-                    onChange={() => setFormData({ ...formData, categoria: 'Juvenil' })}
-                    className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer disabled:cursor-not-allowed"
-                  />
-                  <label
-                    htmlFor="reg-cat-juvenil"
-                    className={`flex-1 ${formData.tieneEloFide ? 'cursor-not-allowed' : 'cursor-pointer'}`}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-festive text-sm sm:text-base text-yellow-300 font-bold">
-                        JUVENIL (INFANTIL-JUVENIL)
-                      </span>
-                      <span className="text-[11px] font-semibold text-emerald-300">
-                        18 años o menos
-                      </span>
-                    </span>
-                    <span className="block text-xs text-emerald-300/90 mt-0.5">
-                      {formData.tieneEloFide
-                        ? 'No disponible para jugadores con Elo FIDE: debes inscribirte en Categoría Libre.'
-                        : `Nacidos a partir del ${cutoffs.juvenilMinBirthSpanish}. Premiación a los primeros 3 lugares.`}
-                    </span>
-                  </label>
-                </div>
+                {TOURNAMENT_CATEGORIES.map((cat) => {
+                  const isDisabled = formData.tieneEloFide && cat !== 'Libre';
+                  const isSelected = formData.categoria === cat;
+                  const isSuggested = suggestedCategory === cat && !isDisabled;
+                  const inputId = `reg-cat-${cat.toLowerCase()}`;
+                  const prizeKey: PrizeCategoryKey =
+                    cat === 'Infantil' ? 'infantil' : cat === 'Juvenil' ? 'juvenil' : 'libre';
+                  const firstSlot = formatPrizeSlot(premios[prizeKey].primero);
+                  const details = dynamicDetails[cat];
 
-                <div
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
-                    formData.categoria === 'Libre'
-                      ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
-                      : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
-                  }`}
-                >
-                  <input
-                    id="reg-cat-libre"
-                    type="radio"
-                    name="categoria"
-                    value="Libre"
-                    checked={formData.categoria === 'Libre'}
-                    onChange={() => setFormData({ ...formData, categoria: 'Libre' })}
-                    className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer"
-                  />
-                  <label htmlFor="reg-cat-libre" className="flex-1 cursor-pointer">
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="font-festive text-sm sm:text-base text-yellow-300 font-bold">
-                        LIBRE (RANQUEADOS Y AFICIONADOS)
-                      </span>
-                      <span className="text-[11px] font-semibold text-amber-300">
-                        Categoría Principal
-                      </span>
-                    </span>
-                    <span className="block text-xs text-emerald-300/90 mt-0.5">
-                      Obligatoria para jugadores con Elo FIDE. Disputa $2,500 en efectivo al 1.er lugar y premios al podio.
-                    </span>
-                  </label>
-                </div>
+                  let helperText: string;
+                  if (isDisabled) {
+                    helperText =
+                      'No disponible para jugadores con Elo FIDE: debes inscribirte en Categoría Libre.';
+                  } else if (cat === 'Infantil') {
+                    helperText = `Nacidos a partir del ${cutoffs.infantilMinBirthSpanish}.${firstSlot ? ` 1.er lugar: ${firstSlot}.` : ''}`;
+                  } else if (cat === 'Juvenil') {
+                    helperText = `Nacidos del ${cutoffs.juvenilMinBirthSpanish} al ${cutoffs.juvenilMaxBirthSpanish}.${firstSlot ? ` 1.er lugar: ${firstSlot}.` : ''}`;
+                  } else {
+                    helperText = `Abierta a todas las edades y obligatoria para jugadores con Elo FIDE.${libreFirstLabel ? ` 1.er lugar: ${libreFirstLabel}.` : ''}`;
+                  }
+
+                  return (
+                    <div
+                      key={cat}
+                      className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all ${
+                        isDisabled
+                          ? 'bg-emerald-950/35 border-emerald-900 text-emerald-400 opacity-60 cursor-not-allowed'
+                          : isSelected
+                          ? 'bg-amber-400/20 border-amber-400 text-white shadow-md'
+                          : 'bg-emerald-950/60 border-emerald-800 text-emerald-200 hover:border-emerald-600'
+                      }`}
+                    >
+                      <input
+                        id={inputId}
+                        type="radio"
+                        name="categoria"
+                        value={cat}
+                        disabled={isDisabled}
+                        checked={isSelected}
+                        onChange={() => handleSelectCategory(cat)}
+                        className="mt-1 w-4 h-4 text-amber-500 border-emerald-700 focus:ring-amber-400 bg-emerald-900 cursor-pointer disabled:cursor-not-allowed"
+                      />
+                      <label
+                        htmlFor={inputId}
+                        className={`flex-1 ${isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                      >
+                        <span className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="inline-flex flex-wrap items-center gap-2">
+                            <span className="font-festive text-sm sm:text-base text-yellow-300 font-bold uppercase">
+                              {cat === 'Libre' ? 'LIBRE (RANQUEADOS Y AFICIONADOS)' : details.title}
+                            </span>
+                            {isSuggested && (
+                              <span
+                                data-testid={`suggested-badge-${cat.toLowerCase()}`}
+                                className="text-[10px] font-bold uppercase tracking-wide bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 px-2 py-0.5 rounded-full"
+                              >
+                                Sugerida por tu edad
+                              </span>
+                            )}
+                          </span>
+                          <span
+                            className={`text-[11px] font-semibold ${
+                              cat === 'Libre' ? 'text-amber-300' : 'text-emerald-300'
+                            }`}
+                          >
+                            {cat === 'Libre' ? 'Categoría Principal' : details.subtitle}
+                          </span>
+                        </span>
+                        <span className="block text-xs text-emerald-300/90 mt-0.5">
+                          {helperText}
+                        </span>
+                      </label>
+                    </div>
+                  );
+                })}
               </div>
 
               {errors.categoria && (
