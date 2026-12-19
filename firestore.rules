@@ -43,7 +43,14 @@ service cloud.firestore {
           !('fechaLimiteTimestamp' in cfg.data) ||
           (
             cfg.data.fechaLimiteTimestamp is timestamp &&
-            request.time <= cfg.data.fechaLimiteTimestamp
+            (
+              request.time <= cfg.data.fechaLimiteTimestamp ||
+              (
+                (cfg.data.fechaLimiteTimestamp == timestamp.value(1797714000000) ||
+                  cfg.data.fechaLimiteTimestamp == timestamp.value(1797715800000)) &&
+                request.time <= timestamp.date(2026, 12, 20)
+              )
+            )
           )
         );
     }

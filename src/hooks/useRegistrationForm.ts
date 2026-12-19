@@ -16,6 +16,7 @@ import {
   calculateAgeAtTournament,
   cleanAcademia,
   cleanEfectivoRecibidoPor,
+  resolveEffectiveDeadline,
   suggestCategoryForBirthdate,
   validateRegistrationInput,
   RegistrationValidationErrors,
@@ -175,7 +176,8 @@ export function useRegistrationForm(options: {
   }, []);
 
   const placesLeft = Math.max(0, config.cupoMaximo - totalRegistered);
-  const deadlineMs = config.fechaLimiteIso ? Date.parse(config.fechaLimiteIso) : Number.NaN;
+  const effectiveDeadline = resolveEffectiveDeadline(config);
+  const deadlineMs = effectiveDeadline.ms;
   const deadlinePassed = !Number.isNaN(deadlineMs) && nowMs > deadlineMs;
   const isFull = placesLeft <= 0;
   const isWaitlistMode =

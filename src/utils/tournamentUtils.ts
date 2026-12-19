@@ -5,9 +5,12 @@ import {
   DEFAULT_EVENT_ISO,
   DEFAULT_START_TIME,
   EMAIL_REGEX,
+  EXTENDED_DEADLINE_ISO,
+  EXTENDED_DEADLINE_LABEL,
   INFANTIL_MAX_AGE,
   ISO_DATE_REGEX,
   JUVENIL_MAX_AGE,
+  LEGACY_DEADLINE_TIMESTAMPS_MS,
   MASK_PUBLIC_LAST_NAMES,
   MAX_JUVENIL_MAX_AGE,
   MAX_PARTICIPANT_AGE,
@@ -1707,3 +1710,34 @@ export function buildTournamentExportSummary(
     recaudacionEsperada: totalInscritos * costo,
   };
 }
+
+/**
+ * Resuelve la fecha límite efectiva de inscripción.
+ * Extiende únicamente los cortes originales de las 15:00 / 15:30 hrs del 19 de diciembre de 2026
+ * hasta las 18:00 hrs (hora de Durango, -06:00), en sincronía con firestore.rules.
+ * Cualquier otra fecha límite configurada desde el Panel Admin se respeta sin cambios.
+ */
+export function resolveEffectiveDeadline(
+  config: Pick<TournamentConfig, 'fechaLimiteIso' | 'fechaLimite'>
+): { iso: string; ms: number; label: string } {
+  const rawIso = typeof config.fechaLimiteIso === 'string' ? config.fechaLimiteIso.trim() : '';
+  const rawMs = rawIso ? Date.parse(rawIso) : Number.NaN;
+  const isLegacyCutoff =
+    !Number.isNaN(rawMs) &&
+    (LEGACY_DEADLINE_TIMESTAMPS_MS as readonly number[]).includes(rawMs);
+
+  if (isLegacyCutoff) {
+    return {
+      iso: EXTENDED_DEADLINE_ISO,
+      ms: Date.parse(EXTENDED_DEADLINE_ISO),
+      label: EXTENDED_DEADLINE_LABEL,
+    };
+  }
+
+  return {
+    iso: rawIso,
+    ms: rawMs,
+    label: typeof config.fechaLimite === 'string' ? config.fechaLimite : '',
+  };
+}
+

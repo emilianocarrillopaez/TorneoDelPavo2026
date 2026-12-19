@@ -23,6 +23,7 @@ import {
   formatCurrencyMXN,
   formatPrizeSlot,
   resolvePrizes,
+  resolveEffectiveDeadline,
   resolveSchedule,
   shouldShowPublicCounter,
 } from '../utils/tournamentUtils';
@@ -73,7 +74,8 @@ export const Hero: React.FC<HeroProps> = ({
     100,
     Math.round((totalRegistered / Math.max(1, config.cupoMaximo)) * 100)
   );
-  const deadlineMs = config.fechaLimiteIso ? Date.parse(config.fechaLimiteIso) : Number.NaN;
+  const effectiveDeadline = resolveEffectiveDeadline(config);
+  const deadlineMs = effectiveDeadline.ms;
   const deadlinePassed = !Number.isNaN(deadlineMs) && nowMs > deadlineMs;
   const isWaitlist =
     config.inscripcionesAbiertas &&
@@ -437,7 +439,7 @@ export const Hero: React.FC<HeroProps> = ({
 
             <p className="text-xs text-center sm:text-left text-emerald-300/90 flex items-center justify-center sm:justify-start gap-1.5">
               <Clock size={14} className="text-amber-400 shrink-0" aria-hidden="true" />
-              <span>Cierre de inscripciones al alcanzar cupo o el {config.fechaLimite}</span>
+              <span>Cierre de inscripciones al alcanzar cupo o el {effectiveDeadline.label}</span>
             </p>
           </div>
         </div>

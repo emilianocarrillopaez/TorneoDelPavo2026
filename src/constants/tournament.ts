@@ -23,6 +23,9 @@ export const MASK_PUBLIC_LAST_NAMES = false;
 
 export const DEFAULT_EVENT_ISO = '2026-12-19T16:00:00-06:00';
 export const DEFAULT_DEADLINE_ISO = '2026-12-19T15:00:00-06:00';
+export const EXTENDED_DEADLINE_ISO = '2026-12-19T18:00:00-06:00';
+export const EXTENDED_DEADLINE_LABEL = 'Sábado 19 de diciembre de 2026 a las 18:00 hrs';
+export const LEGACY_DEADLINE_TIMESTAMPS_MS = [1797714000000, 1797715800000] as const;
 export const DEFAULT_ENTRANCE_TIME = '16:00';
 export const DEFAULT_START_TIME = '16:00';
 

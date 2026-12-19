@@ -22,6 +22,7 @@ import {
   formatWhatsAppUrl,
   getDynamicCategoryDetails,
   resolveAgeLimits,
+  resolveEffectiveDeadline,
   resolvePrizes,
 } from '../utils/tournamentUtils';
 import {
@@ -141,8 +142,9 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
   const todayYmd = new Date().toISOString().slice(0, 10);
   const maxBirthYmd = todayYmd < eventParts.ymd ? todayYmd : eventParts.ymd;
 
+  const effectiveDeadline = resolveEffectiveDeadline(config);
   const deadlineCountdown =
-    config.fechaLimiteIso && !deadlinePassed ? computeCountdown(config.fechaLimiteIso) : null;
+    effectiveDeadline.iso && !deadlinePassed ? computeCountdown(effectiveDeadline.iso) : null;
 
   const whatsappContactHref = formatWhatsAppUrl(
     config.whatsappContacto,
@@ -183,7 +185,7 @@ export const RegistrationForm: React.FC<RegistrationFormProps> = ({
                 <strong className="text-amber-300">
                   {deadlineCountdown.days}d {deadlineCountdown.hours}h {deadlineCountdown.minutes}m
                 </strong>{' '}
-                ({config.fechaLimite})
+                ({effectiveDeadline.label})
               </span>
             </div>
           )}
